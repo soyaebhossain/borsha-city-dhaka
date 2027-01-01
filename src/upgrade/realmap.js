@@ -85,11 +85,15 @@ function buildBlock(t,bi){
 }
 // ---------- tile-wide meshes: ground, parks, water, roads, canals, rails
 const RY=[.045,.043,.041,.039,.037,.033,.031,.029,.027,.025,.023];
-function ribbon(G,xs,zs,w,y,col,uvw){ const n=xs.length; if(n<2) return;
+function strip(G,xs,zs,off,y0,y1,col){ const n=xs.length; if(n<2) return;   // vertical wall along a line (both faces)
+  for(let j=0;j<n;j++){ const a=Math.max(0,j-1), b=Math.min(n-1,j+1); let dx=xs[b]-xs[a], dz=zs[b]-zs[a]; const L=Math.hypot(dx,dz)||1; dx/=L; dz/=L; const nx=-dz, nz=dx, x=xs[j]+nx*off, z=zs[j]+nz*off;
+    vtx(G,x,y0,z,nx*Math.sign(off),0,nz*Math.sign(off),0,0,col); vtx(G,x,y1,z,nx*Math.sign(off),0,nz*Math.sign(off),0,0,col);
+    if(j){ const q=G.p.length/3-4; G.i.push(q,q+2,q+1,q+1,q+2,q+3,q,q+1,q+2,q+1,q+3,q+2); } } }
+function ribbon(G,xs,zs,w,y,col,uvw,down){ const n=xs.length; if(n<2) return;
   for(let j=0;j<n;j++){ const a=Math.max(0,j-1), b=Math.min(n-1,j+1); let dx=xs[b]-xs[a], dz=zs[b]-zs[a]; const L=Math.hypot(dx,dz)||1; dx/=L; dz/=L;
     const px=-dz*w/2, pz=dx*w/2, ys=Array.isArray(y)?y[j]:y;
-    vtx(G,xs[j]+px,ys,zs[j]+pz,0,1,0,uvw?(xs[j]+px)/8:0,uvw?(zs[j]+pz)/8:0,col); vtx(G,xs[j]-px,ys,zs[j]-pz,0,1,0,uvw?(xs[j]-px)/8:1,uvw?(zs[j]-pz)/8:0,col);
-    if(j){ const q=G.p.length/3-4; G.i.push(q,q+2,q+1,q+1,q+2,q+3); } } }
+    const ny=down?-1:1; vtx(G,xs[j]+px,ys,zs[j]+pz,0,ny,0,uvw?(xs[j]+px)/8:0,uvw?(zs[j]+pz)/8:0,col); vtx(G,xs[j]-px,ys,zs[j]-pz,0,ny,0,uvw?(xs[j]-px)/8:1,uvw?(zs[j]-pz)/8:0,col);
+    if(j){ const q=G.p.length/3-4; if(down) G.i.push(q,q+1,q+2,q+1,q+3,q+2); else G.i.push(q,q+2,q+1,q+1,q+2,q+3); } } }
 function polyMesh(V,I,ox,oz,y,mat,uvs){ const G=Geo(); for(let j=0;j<V.length;j+=2){ const x=ox+V[j]/10, z=oz+V[j+1]/10; vtx(G,x,y,z,0,1,0,x/uvs,z/uvs,null); }
   for(let j=0;j<I.length;j+=3) G.i.push(I[j],I[j+2],I[j+1]); const g=finishGeo(G,false); if(!g) return null; const m=new T.Mesh(g,mat); m.receiveShadow=true; return m; }
 function lines(L,ox,oz,fn){ if(!L) return; let o=0; for(let r=0;r<L.n.length;r++){ const n=L.n[r], xs=[], zs=[]; for(let j=0;j<n;j++){ xs.push(ox+L.p[(o+j)*2]/10); zs.push(oz+L.p[(o+j)*2+1]/10); } o+=n; fn(r,xs,zs); } }
@@ -111,6 +115,7 @@ function buildBase(t){
   // rails: ballast + sleepers colour; MRT on a viaduct
   const LG=Geo(), VG=Geo();
   lines(J.rl,ox,oz,(r,xs,zs)=>{ const elev=J.rl.k[r]===1&&(J.rl.f[r]&2); if(elev){ ribbon(VG,xs,zs,8.6,11.2,[205,200,190],false); ribbon(VG,xs,zs,6.5,11.35,[95,92,88],false);
+      ribbon(VG,xs,zs,8.6,10.45,[150,146,140],false,true); for(const sd of [4.3,-4.3]) strip(VG,xs,zs,sd,10.45,12.3,[214,209,199]);
       for(let j=1;j<xs.length;j++){ const L=Math.hypot(xs[j]-xs[j-1],zs[j]-zs[j-1]); for(let s=0;s<L;s+=32){ const f=s/L, x=xs[j-1]+(xs[j]-xs[j-1])*f, z=zs[j-1]+(zs[j]-zs[j-1])*f; pillar(VG,x,z,11.1); } } }
     else { ribbon(LG,xs,zs,3.4,.05,[110,100,88],false); ribbon(LG,xs,zs,1.6,.07,[60,56,52],false); } });
   for(const G of [LG,VG]){ const g=finishGeo(G,true); if(g){ const m=new T.Mesh(g,RAIL); m.castShadow=G===VG; m.receiveShadow=true; grp.add(m); } }
@@ -222,7 +227,7 @@ function trafficTick(dt){
     const max=({bus:9,dbus:8,truck:8,rickshaw:4,bike:11,car:12,cng:9,microbus:11,leguna:8,minibus:9})[v.type]||9;
     let want=max*(a.r.k<=2?1.2:a.r.k>=6?.7:1)*(1-water.level*.6), fx=Math.sin(v.h), fz=Math.cos(v.h);
     const gap=(o)=>{ const dx=o.x-v.x, dz=o.z-v.z, ah=dx*fx+dz*fz, sd=Math.abs(-dx*fz+dz*fx); return ah>0&&sd<2.2?ah:1e9; };
-    let g=gap(player.inVeh||player); for(const b of RM.traffic) if(b!==a) g=Math.min(g,gap(b.v)); for(const p of police) g=Math.min(g,gap(p));
+    let g=gap(player.inVeh||player); for(const b of RM.traffic) if(b!==a) g=Math.min(g,gap(b.v)); for(const p of police) g=Math.min(g,gap(p)); for(const j of SPOTS.jam) g=Math.min(g,gap(j));
     if(g<14) want=Math.min(want,Math.max(0,(g-5)*1.1));
     a.sp+=(want-a.sp)*Math.min(1,dt*(want<a.sp?3:.8)); a.s+=a.dir*a.sp*dt;
     if(a.s<0||a.s>a.r.len){ const endX=a.s<0?a.r.xs[0]:a.r.xs[a.r.xs.length-1], endZ=a.s<0?a.r.zs[0]:a.r.zs[a.r.zs.length-1];
@@ -240,7 +245,7 @@ function drawMiniReal(){
   const cx=player.inVeh?player.inVeh.x:player.x, cz=player.inVeh?player.inVeh.z:player.z;
   mg.fillStyle='#2b3138'; mg.fillRect(0,0,W,H); mg.save(); mg.translate(W/2,H*.62); mg.rotate(Math.PI+camYaw); mg.scale(sc,sc); mg.translate(-cx,-cz);
   for(const [k,img] of RM.mini){ const t=RM.tiles.get(k); if(t) mg.drawImage(img,t.ox,t.oz,TILE,TILE); }
-  for(const a of RM.traffic){ mg.fillStyle='#9fd0ff'; mg.fillRect(a.v.x-1.5,a.v.z-1.5,3,3); }
+  for(const a of RM.traffic){ mg.fillStyle='#9fd0ff'; mg.fillRect(a.v.x-1.5,a.v.z-1.5,3,3); } SPOTS.drawMini(mg);
   strokeRoute(mg,4.5); for(const m of HM.list){ if(m.kind==='flag'||water.level<.08){ mg.fillStyle='#ff3b3b'; mg.beginPath(); mg.arc(m.x,m.z,2.6,0,7); mg.fill(); } }
   const OBm=objectiveReal(); if(OBm.target){ mg.fillStyle='#ffd23c'; mg.strokeStyle='#000'; mg.lineWidth=1.2; mg.beginPath(); mg.arc(OBm.target.x,OBm.target.z,6,0,7); mg.fill(); mg.stroke(); }
   mg.restore(); mg.fillStyle='#ffd23c'; mg.beginPath(); mg.moveTo(W/2,H*.62-9*dpr); mg.lineTo(W/2-6*dpr,H*.62+6*dpr); mg.lineTo(W/2+6*dpr,H*.62+6*dpr); mg.closePath(); mg.fill();
@@ -302,13 +307,13 @@ function bigMapReal(){
   strokeRoute(g,Math.max(6,span/260));
   const pin=(x,z,col)=>{ const r=span/90; g.fillStyle=col; g.strokeStyle='#000'; g.lineWidth=r/4; g.beginPath(); g.arc(x,z-r*1.2,r,0,7); g.fill(); g.stroke(); g.beginPath(); g.moveTo(x-r*.55,z-r*.6); g.lineTo(x,z); g.lineTo(x+r*.55,z-r*.6); g.fill(); };
   if(GPS.dest) pin(GPS.dest.x,GPS.dest.z,'#c77dff'); if(MS.cur) pin(MS.cur.x,MS.cur.z,'#ffd23c');
-  g.restore();
+  g.restore(); SPOTS.drawBig(g,ox,oz,k,dpr,S*dpr,span);
   g.textAlign='center'; g.textBaseline='middle';
   for(const p of RM.places){ if(p[2]>(span>9000?2:span>4000?3:4)) continue; const X=(p[3]-ox)*k, Y=(p[4]-oz)*k; if(X<0||Y<0||X>S*dpr||Y>S*dpr) continue;
     g.font=`700 ${Math.round((p[2]<=2?13:11)*dpr)}px "Hind Siliguri"`; g.lineWidth=3.5*dpr; g.strokeStyle='rgba(0,0,0,.8)'; g.strokeText(p[0],X,Y); g.fillStyle=p[2]<=2?'#fff':'#d8dde2'; g.fillText(p[0],X,Y); }
   g.save(); g.translate((px-ox)*k,(pz-oz)*k); g.rotate(Math.PI-(player.inVeh?player.inVeh.h:player.h)); g.fillStyle='#fff'; g.strokeStyle='#000'; g.lineWidth=2*dpr; const a=11*dpr;
   g.beginPath(); g.moveTo(0,-a); g.lineTo(a*.65,a*.7); g.lineTo(0,a*.35); g.lineTo(-a*.65,a*.7); g.closePath(); g.fill(); g.stroke(); g.restore();
-  g.font=`700 ${Math.round(13*dpr)}px "Hind Siliguri"`; g.fillStyle='#fff'; g.textAlign='left'; g.fillText('↑ উত্তর · ম্যাপে ট্যাপ করে গন্তব্য বসাও · বেগুনি রেখা = GPS পথ',10*dpr,S*dpr-24*dpr);
+  g.font=`700 ${Math.round(13*dpr)}px "Hind Siliguri"`; g.fillStyle='#fff'; g.textAlign='left'; g.fillText('↑ উত্তর · ট্যাপ করে গন্তব্য বসাও · 📷 = ছবির জায়গা ('+SPOTS.count()+')',10*dpr,S*dpr-24*dpr);
   g.font=`${Math.round(11*dpr)}px sans-serif`; g.fillStyle='rgba(255,255,255,.7)'; g.fillText('© OpenStreetMap contributors',10*dpr,S*dpr-8*dpr);
 }
 function bmUI(){ BM.ui=true; const cv=$('bigMap'), box=$('mapScreen');
@@ -321,8 +326,9 @@ function bmUI(){ BM.ui=true; const cv=$('bigMap'), box=$('mapScreen');
     if(drag.moved){ BM.cx=drag.cx-dx/S*BM.span; BM.cz=drag.cz-dy/S*BM.span; bigMapReal(); } });
   cv.addEventListener('pointerup',e=>{ const d=drag; drag=null; if(!d||d.moved) return; const r=cv.getBoundingClientRect(), S=r.width;
     const x=BM.cx-BM.span/2+(e.clientX-r.left)/S*BM.span, z=BM.cz-BM.span/2+(e.clientY-r.top)/S*BM.span;
-    GPS.dest={x,z}; GPS.route=null; GPS.goal=null; const P=nearPlace(x,z); toast(`📍 গন্তব্য: ${P?P[0]:'বসানো হলো'} — বেগুনি পথ ধরে যাও`,3);
-    gpsLoad().then(()=>{ if(!MS.cur){ const px=player.inVeh?player.inVeh.x:player.x, pz=player.inVeh?player.inVeh.z:player.z; GPS.route=gpsRoute(px,pz,x,z); GPS.goal={x,z}; } bigMapReal(); }); bigMapReal(); });
+    const sp=SPOTS.pick(x,z,BM.span/26), tx=sp?sp.x:x, tz=sp?sp.z:z;
+    GPS.dest={x:tx,z:tz}; GPS.route=null; GPS.goal=null; const P=nearPlace(tx,tz); toast(sp?`📷 ${sp.name} — বেগুনি পথ ধরে যাও`:`📍 গন্তব্য: ${P?P[0]:'বসানো হলো'} — বেগুনি পথ ধরে যাও`,3);
+    gpsLoad().then(()=>{ if(!MS.cur){ const px=player.inVeh?player.inVeh.x:player.x, pz=player.inVeh?player.inVeh.z:player.z; GPS.route=gpsRoute(px,pz,tx,tz); GPS.goal={x:tx,z:tz}; } bigMapReal(); }); bigMapReal(); });
   cv.addEventListener('wheel',e=>{ e.preventDefault(); BM.span=Math.min(60000,Math.max(1200,BM.span*(e.deltaY>0?1.25:.8))); bigMapReal(); },{passive:false}); }
 // ---------- story on the real map: six missions at real places
 const MIS=[
@@ -392,7 +398,7 @@ function objectiveReal(){ const M=MS.cur, px=player.inVeh?player.inVeh.x:player.
   if(M){ let sub=`দূরত্ব: ${bn(Math.round(Math.hypot(M.x-px,M.z-pz)))} মিটার`; if(M.lim){ const left=Math.max(0,Math.ceil(M.lim-(state.time-MS.t0))); sub+=` · ⏱️ ${bn(Math.floor(left/60))}:${String(left%60).padStart(2,'0').replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d])}`; }
     return {text:`মিশন ${bn(MS.i+1)}: ${M.t}`,sub,target:{x:M.x,z:M.z}}; }
   if(GPS.dest) return {text:'গন্তব্যের দিকে যাও',sub:`দূরত্ব: ${bn(Math.round(Math.hypot(GPS.dest.x-px,GPS.dest.z-pz)))} মিটার · বেগুনি পথ ধরো`,target:GPS.dest};
-  return {text:'আসল ঢাকা — ফ্রি রোম',sub:`${IS_TOUCH?'🗺️ বাটনে':'M চেপে'} বড় ম্যাপ খোলো, যেকোনো জায়গায় গন্তব্য বসাও`}; }
+  return {text:`আসল ঢাকা — ফ্রি রোম · 📷 ${SPOTS.count()}`,sub:`${IS_TOUCH?'🗺️ বাটনে':'M চেপে'} বড় ম্যাপ খোলো — 📷 চিহ্নে ট্যাপ করলে ছবির জায়গায় পথ দেখাবে`}; }
 function markers(){ const OB=objectiveReal(), tg=OB.target, px=player.inVeh?player.inVeh.x:player.x, pz=player.inVeh?player.inVeh.z:player.z;
   if(!beam) return; if(!tg){ beam.visible=ring.visible=arrow.visible=false; return; }
   if(GPS.dest&&!MS.cur&&Math.hypot(tg.x-px,tg.z-pz)<25){ toast('📍 গন্তব্যে পৌঁছে গেছো!',2.5); GPS.dest=null; GPS.route=null; }
@@ -408,7 +414,7 @@ function start(){
   for(let t=0;t<60&&!walkable(x,z);t++){ x+=rand(-3,3); z+=rand(-3,3); }
   Object.assign(player,{hp:H.maxHp,fall:0,punchT:0,amp:0,y:.15,inVeh:null,x,z,h});
   HEROES.forEach((Q,i)=>{ Object.assign(Q.st,{x:x+i*1.2,z,h}); const v=Q.st.ownVeh; if(v){ const lx=Math.cos(h), lz=-Math.sin(h); Object.assign(v,{x:x+lx*(2.6+i*0)+Math.sin(h)*(i*6),z:z+lz*2.6+Math.cos(h)*(i*6),h,spd:0,y:0,fixed:true,ai:false}); } });
-  state.freeRoam=true; state.step=MISSIONS.length; weatherCleared=true; state.money=H.money+2000; state.clock=10.5*3600;
+  state.freeRoam=true; state.step=MISSIONS.length; weatherCleared=false; rainbowAmt=0; state.money=H.money+2000; state.clock=10.5*3600;
   const W0=(MIS[MS.i]||{w:[0,.35,0]}).w; rainLevel=rainTarget=W0[0]; cloudLevel=cloudTarget=W0[1]; water.level=water.target=W0[2]*.6;
   HEROES.forEach(Q=>{ Q.home={x,z}; });
   state.checkpoint={x,z}; state.runLive=true; camYaw=h; updateCamera(0,true);
@@ -421,7 +427,7 @@ async function boot(){
   makeMats();
   try{ const r=await fetch('map/index.json'); if(!r.ok) throw new Error('index '+r.status); RM.idx=await r.json(); }catch(e){ RM.err='ম্যাপ ফাইল পাওয়া যায়নি (ইন্টারনেট লাগবে)'; RM.on=false; return false; }
   RM.places=RM.idx.places||[]; for(const [a,b] of RM.idx.tiles) RM.have.add(key(a,b));
-  if(DECKS) DECKS.length=0; await loadDecks();
+  if(DECKS) DECKS.length=0; await loadDecks(); await SPOTS.load();
   // the real map replaces the grid city's collision, ground and names
   walkable=(x,z)=>cellVal(x,z)===0; onRoad=()=>true; roadAt=()=>true;
   zoneAt=(x,z)=>{ const p=nearPlace(x,z); return p?p[0]:'ঢাকা'; }; zoneKindAt=()=>'mirpur';
@@ -432,13 +438,14 @@ async function boot(){
 }
 function thinFog(){ const cy=camera.position.y; scene.fog.density*=1-.55*Math.min(1,Math.max(0,(cy-20)/140)); }   // haze thins when flying high
 function frame(dt){
-  updatePlayer(dt); trafficTick(dt); pedTick(dt); msTick(dt); gpsTick(dt); markers();
+  if(state.clock>=86400) state.clock-=86400;
+  updatePlayer(dt); trafficTick(dt); pedTick(dt); msTick(dt); gpsTick(dt); markers(); SPOTS.tick(dt);
   for(const v of vehicles) if(!v.rmT) bodyMotion(v,dt);
   syncPeds(); syncPlayer(); syncWeapons(dt);
   if(state.failT>0){ state.failT-=dt; if(state.failT<=0) respawn(); }
   water.level+=clamp(water.target-water.level,-dt*.02,dt*.01); waterMesh.visible=water.level>.008; waterMesh.position.set(player.x,water.level,player.z); waterMat.opacity=clamp(.25+water.level*1.25,0,.93);
   if(window._groundMat) window._groundMat.roughness=.62-rainLevel*.38;
-  updateRain(dt); updateSky(dt); thinFog(); fxTick(dt);
+  updateRain(dt); updateSky(dt); SPOTS.night(dt); thinFog(); fxTick(dt);
   RM.streamT-=dt; if(RM.streamT<=0){ RM.streamT=.25; stream(false); }
   if(AU.ctx) AU.rainG.gain.value=.04+rainLevel*.22;
   updateCamera(dt,false); miniT-=dt; if(miniT<=0){ miniT=1/15; drawMini(); } updateHUD(dt); drawFrame();
@@ -452,5 +459,5 @@ let R_menuA=0;
 function addSwitch(){ const c=$('contBtn'); if(!c||$('rmSwitch')) return; const b=document.createElement('button'); b.id='rmSwitch'; b.className='btn ghost'; b.style.marginTop='8px';
   b.textContent=on?'⬅ ক্লাসিক ঢাকায় ফিরে যাও':'🗺️ আসল ঢাকা (বেটা) — OpenStreetMap'; b.onclick=()=>{ try{ persist(); }catch(e){} location.search=on?'':'?map=real'; };
   c.insertAdjacentElement('afterend',b); }
-return {get on(){ return RM.on; },boot,frame,menu,start,addSwitch,RM,MS,GPS,HM};
+return {get on(){ return RM.on; },boot,frame,menu,start,addSwitch,RM,MS,GPS,HM,nearRoad:nearestRoadPoint,at,cellVal,tileAt};
 })();

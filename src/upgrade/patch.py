@@ -219,7 +219,7 @@ const LD_TIPS=['💡 পানির নিচে ঘূর্ণি, বুদ�
 })();
 '''
 REAL=os.environ.get('BORSHA_NO_REAL')!='1'
-hooks=open(J('src','upgrade','real.js')).read()+'\n'+open(J('src','upgrade','realmap.js')).read() if REAL else "function drawFrame(){ if(window.__camHook) window.__camHook(camera); renderer.render(scene,camera); }\nfunction realInit(){}\n"
+hooks=open(J('src','upgrade','real.js')).read()+'\n'+open(J('src','upgrade','realmap.js')).read()+'\n'+open(J('src','upgrade','spots.js')).read() if REAL else "function drawFrame(){ if(window.__camHook) window.__camHook(camera); renderer.render(scene,camera); }\nfunction realInit(){}\n"
 s=s[:a]+meta+'\n'+open(J('src','upgrade','boss.js')).read()+'\n'+open(J('src','upgrade','infra.js')).read()+'\n'+hooks+'\n'+boot+s[b:]
 n_ok+=1
 rep("window.__dbg={RING_SEGS,","window.__dbg={get SAVE(){return SAVE},settings,beginStory,restoreRun,completeStep,win,showDefeat,fail,toMenu,persist,continueGame,newGame,togglePause,openSettings,closeSettings,goPage,showTutorial,tutEnd,applyOutfit,HEROES,MUS,AU,PERF,DF,get heroIdx(){return heroIdx},jobs,RING_SEGS,")
@@ -228,7 +228,7 @@ rep("  else { water.level=i>=2?prevM.water:0; rainLevel=i>=2?prevM.rain:0; cloud
 rep("window.__dbg={get SAVE(){return SAVE},","window.__dbg={get SAVE(){return SAVE},KB,kx,toggleFS,")
 rep('state.time+=dt; state.stepT+=dt; state.clock+=dt*14;','state.time+=dt; if(!bossOn()) state.stepT+=dt; state.clock+=dt*14;')
 rep("window.__dbg={get SAVE(){return SAVE},","window.__dbg={get SAVE(){return SAVE},updatePlayer,keys,DECKS,METRO,INFRA,deckAt,cellAt,roadAt,CODE_NAME,hurtPlayer,blocked,bossMelee,curW,buildTank,buildSultan,buildCommando,BOSS,ARENA,bossStart,bossDamage,bossAbort,arenaBlock,")
-rep("window.__dbg={get SAVE(){return SAVE},","window.__dbg={get SAVE(){return SAVE},weather(r,c,w,clock){ if(r!=null) rainLevel=rainTarget=r; if(c!=null) cloudLevel=cloudTarget=c; if(w!=null) water.level=water.target=w; if(clock!=null) state.clock=clock; },get rainLevel(){return rainLevel},camera,renderer,scene,player,vehicles,peds,manholes,RMAP,")
+rep("window.__dbg={get SAVE(){return SAVE},","window.__dbg={get SAVE(){return SAVE},weather(r,c,w,clock){ if(r!=null) rainLevel=rainTarget=r; if(c!=null) cloudLevel=cloudTarget=c; if(w!=null) water.level=water.target=w; if(clock!=null) state.clock=clock; },get rainLevel(){return rainLevel},camera,renderer,scene,player,vehicles,peds,manholes,RMAP,get SPOTS(){return typeof SPOTS!=='undefined'?SPOTS:null},get water(){return water},")
 rep("buildWeapons(); buildFX();","buildWeapons(); buildFX(); realInit();")
 rep('  playTick(dt);\n','  playTick(dt);\n  if(RMAP.on){ RMAP.frame(dt); return; }\n')
 nr=s.count('renderer.render(scene,camera)')
