@@ -5,11 +5,12 @@ const RMAP=(()=>{
 const T=THREE, MQ=new URLSearchParams(location.search).get('map'), on=MQ==='real'||(MQ!=='classic'&&/^https?:$/.test(location.protocol));
 const TILE=1000, SUB=250, NSUB=TILE/SUB;
 const RAD=IS_TOUCH?430:720, KEEP=RAD+220;               // building meshes inside RAD, dropped beyond KEEP
-const RM={on,idx:null,have:new Set(),tiles:new Map(),places:[],traffic:[],pieces:[],ends:new Map(),spawn:{x:-1010,z:4705},ok:false,err:'',streamT:0,trafT:0,mini:new Map()};
+const RM={on,idx:null,have:new Set(),tiles:new Map(),places:[],traffic:[],pieces:[],ends:new Map(),spawn:{x:-1010,z:4705},ok:false,err:'',streamT:0,trafT:0,mini:new Map(),failN:new Map()};
 // ---------- data
-async function getTile(tx,tz){
-  const r=await fetch(`map/t/${tx}_${tz}.json.gz`); if(!r.ok) throw new Error('tile '+r.status);
-  let b=new Uint8Array(await r.arrayBuffer());
+async function getTile(tx,tz){   // a slow or dropped phone connection must not hang the map: time out and try again later
+  const ac=typeof AbortController!=='undefined'?new AbortController():null, tm=ac?setTimeout(()=>ac.abort(),15000):0;
+  let b; try{ const r=await fetch(`map/t/${tx}_${tz}.json.gz`,ac?{signal:ac.signal}:undefined); if(!r.ok) throw new Error('tile '+r.status); b=new Uint8Array(await r.arrayBuffer()); }
+  catch(e){ throw new Error(e&&e.name==='AbortError'?'timeout':String(e&&e.message||e)); } finally{ clearTimeout(tm); }
   if(b[0]===0x1f&&b[1]===0x8b) b=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   return JSON.parse(new TextDecoder().decode(b));
 }
@@ -183,10 +184,13 @@ function miniImg(t){ const c=document.createElement('canvas'); c.width=c.height=
 async function loadTile(tx,tz){
   const k=key(tx,tz); if(RM.tiles.has(k)) return; const t={tx,tz,ox:tx*TILE,oz:tz*TILE,J:null,blk:{},meshes:{},base:null,grid:null,state:'load'}; RM.tiles.set(k,t);
   if(!RM.have.has(k)){ t.state='empty'; return; }
-  try{ t.J=await getTile(tx,tz); }catch(e){ t.state='fail'; RM.err=String(e.message||e); return; }
+  try{ t.J=await getTile(tx,tz); }catch(e){ const n=(RM.failN.get(k)||0)+1; RM.failN.set(k,n); t.state='fail'; t.retry=performance.now()+Math.min(15000,1500*2**(n-1)); RM.err=String(e.message||e); console.warn('tile',k,RM.err); return; }
+  RM.failN.delete(k);
+  try{
   const B=t.J.b; if(B){ B.o=new Uint32Array(B.n.length); let o=0; for(let id=0;id<B.n.length;id++){ B.o[id]=o; o+=B.n[id]; }
     for(let id=0;id<B.n.length;id++){ const o2=B.o[id]; const bx=Math.min(NSUB-1,Math.max(0,Math.floor(B.p[o2*2]/10/SUB))), bz=Math.min(NSUB-1,Math.max(0,Math.floor(B.p[o2*2+1]/10/SUB))); (t.blk[bz*NSUB+bx]=t.blk[bz*NSUB+bx]||[]).push(id); } }
   raster(t); buildBase(t); RM.mini.set(k,miniImg(t)); indexRoads(t); t.state='ok';
+  }catch(e){ t.state='fail'; t.retry=performance.now()+4000; RM.err='build: '+String(e.message||e); console.error('tile build',k,e); }
 }
 function dropTile(k){ const t=RM.tiles.get(k); if(!t) return; for(const bi in t.meshes) disposeGrp(t.meshes[bi]); if(t.base) disposeGrp(t.base); RM.tiles.delete(k); RM.mini.delete(k);
   RM.pieces=RM.pieces.filter(p=>p.t!==t); rebuildEnds(); }
@@ -195,6 +199,7 @@ let streaming=false;
 async function stream(force){
   if(streaming) return; streaming=true;
   try{ const px=player.inVeh?player.inVeh.x:player.x, pz=player.inVeh?player.inVeh.z:player.z, cx=tOf(px), cz=tOf(pz), R=1;
+    const now=performance.now(); for(const [k,t] of RM.tiles) if(t.state==='fail'&&now>(t.retry||0)) RM.tiles.delete(k);   // retry tiles that failed
     const want=[]; for(let a=-R;a<=R;a++) for(let b=-R;b<=R;b++) want.push([cx+a,cz+b]);
     want.sort((p,q)=>Math.hypot(p[0]*TILE+500-px,p[1]*TILE+500-pz)-Math.hypot(q[0]*TILE+500-px,q[1]*TILE+500-pz));
     for(const [a,b] of want) if(!RM.tiles.has(key(a,b))){ await loadTile(a,b); if(!force) break; }
@@ -467,16 +472,27 @@ async function boot(){
   player.x=RM.spawn.x; player.z=RM.spawn.z; await stream(true); RM.ok=true; return true;
 }
 function thinFog(){ const cy=camera.position.y; scene.fog.density*=1-.55*Math.min(1,Math.max(0,(cy-20)/140)); }   // haze thins when flying high
+const G=(n,f)=>{ try{ f(); }catch(e){ noteErr(n,e); } };
+function noteErr(n,e){ const m=n+': '+String(e&&e.message||e); if(!RM.errs) RM.errs=[]; if(!RM.errs.includes(m)){ RM.errs.push(m); console.error(n,e); } }
+window.addEventListener('error',e=>{ if(RM.on) noteErr('js',e.error||e.message); });
+window.addEventListener('unhandledrejection',e=>{ if(RM.on) noteErr('async',e.reason); });
+// map status chip: shows while the ground under the player is still loading, or what went wrong (tap to retry)
+let stT=0; function statusTick(dt){ if((stT-=dt)>0) return; stT=.5; let el=$('rmStat'); const px=player.inVeh?player.inVeh.x:player.x, pz=player.inVeh?player.inVeh.z:player.z, t=RM.tiles.get(key(tOf(px),tOf(pz)));
+  const ok=t&&(t.state==='ok'||t.state==='empty'), msg=!RM.ok?('⚠️ ম্যাপ চালু হয়নি: '+(RM.err||'?')):ok?'':t&&t.state==='fail'?'⚠️ এই জায়গার ম্যাপ আসছে না ('+RM.err+') — ইন্টারনেট দেখো, আবার চেষ্টা হচ্ছে · ট্যাপ করো':'🗺️ ম্যাপ লোড হচ্ছে…';
+  if(!msg){ if(el) el.style.display='none'; return; }
+  if(!el){ el=document.createElement('div'); el.id='rmStat'; el.style.cssText='position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 8px);transform:translateX(-50%);z-index:60;max-width:86vw;padding:7px 12px;border-radius:12px;background:rgba(20,24,32,.88);color:#ffe9a8;font:600 13px "Hind Siliguri",sans-serif;text-align:center;pointer-events:auto';
+    el.onclick=()=>{ for(const [k,q] of RM.tiles) if(q.state==='fail') RM.tiles.delete(k); RM.failN.clear(); stream(true); }; document.body.appendChild(el); }
+  el.textContent=msg; el.style.display=''; el.style.top=(innerHeight>innerWidth?Math.round(innerHeight*.2):64)+'px'; }
 function frame(dt){
   if(state.clock>=86400) state.clock-=86400;
-  updatePlayer(dt); trafficTick(dt); pedTick(dt); msTick(dt); gpsTick(dt); markers(); SPOTS.tick(dt);
-  for(const v of vehicles) if(!v.rmT) bodyMotion(v,dt);
-  syncPeds(); syncPlayer(); syncWeapons(dt);
+  G('player',()=>updatePlayer(dt)); G('traffic',()=>trafficTick(dt)); G('peds',()=>pedTick(dt)); G('missions',()=>msTick(dt)); G('gps',()=>gpsTick(dt)); G('markers',markers); G('spots',()=>SPOTS.tick(dt));
+  G('body',()=>{ for(const v of vehicles) if(!v.rmT) bodyMotion(v,dt); });
+  G('sync',()=>{ syncPeds(); syncPlayer(); syncWeapons(dt); });
   if(state.failT>0){ state.failT-=dt; if(state.failT<=0) respawn(); }
   water.level+=clamp(water.target-water.level,-dt*.02,dt*.01); waterMesh.visible=water.level>.008; waterMesh.position.set(player.x,water.level,player.z); waterMat.opacity=clamp(.25+water.level*1.25,0,.93);
   if(window._groundMat) window._groundMat.roughness=.62-rainLevel*.38;
-  updateRain(dt); updateSky(dt); SPOTS.night(dt); thinFog(); fxTick(dt);
-  RM.streamT-=dt; if(RM.streamT<=0){ RM.streamT=.25; stream(false); }
+  G('sky',()=>{ updateRain(dt); updateSky(dt); }); G('night',()=>SPOTS.night(dt)); thinFog(); G('fx',()=>fxTick(dt));
+  RM.streamT-=dt; if(RM.streamT<=0){ RM.streamT=.25; stream(false).catch(e=>noteErr('stream',e)); } statusTick(dt);
   if(AU.ctx) AU.rainG.gain.value=.04+rainLevel*.22;
   updateCamera(dt,false); miniT-=dt; if(miniT<=0){ miniT=1/15; drawMini(); } updateHUD(dt); drawFrame();
 }
