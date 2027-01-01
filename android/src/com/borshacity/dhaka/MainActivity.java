@@ -27,7 +27,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
-/** Borsha City: Dhaka — offline WebView shell. The whole game lives in assets/index.html. */
+/** Borsha City: Dhaka — offline WebView shell. The whole game (page, real Dhaka map tiles, photos) lives in assets/. */
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String START = "https://" + HOST + "/index.html";
@@ -117,9 +117,10 @@ public class MainActivity extends Activity {
         if (!HOST.equals(u.getHost())) return null;
         String path = u.getPath();
         if (path == null || path.equals("/") || path.isEmpty()) path = "/index.html";
-        String mime = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "text/javascript"
-                : path.endsWith(".woff2") ? "font/woff2" : path.endsWith(".png") ? "image/png"
-                : path.endsWith(".json") ? "application/json" : "application/octet-stream";
+        String mime = path.endsWith(".html") ? "text/html" : path.endsWith(".js") || path.endsWith(".mjs") ? "text/javascript"
+                : path.endsWith(".woff2") ? "font/woff2" : path.endsWith(".png") ? "image/png" : path.endsWith(".webp") ? "image/webp"
+                : path.endsWith(".jpg") ? "image/jpeg" : path.endsWith(".css") ? "text/css" : path.endsWith(".json") ? "application/json"
+                : path.endsWith(".gz") ? "application/gzip" : "application/octet-stream";
         Map<String, String> h = new HashMap<String, String>();
         h.put("Cache-Control", "no-cache");
         try {

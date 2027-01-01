@@ -25,7 +25,7 @@ OpenStreetMap-এর আসল রাস্তা, ১৫ লাখের বে
 
 - **অনলাইন (বিকল্প):** https://claude.ai/artifact/KU2QG4GQVf5466rt6BeGjC
 - **অফলাইন:** `dist/borsha-city-dhaka.html` নামিয়ে ব্রাউজারে খোলো (ইন্টারনেট লাগে না)
-- **অ্যান্ড্রয়েড:** `dist/borsha-city-dhaka.apk` (Android 7+, আপডেট করা Android System WebView লাগবে)
+- **অ্যান্ড্রয়েড:** `dist/borsha-city-dhaka.apk` (ভার্সন ৯, ~৪৭ MB, Android 7+, আপডেট করা Android System WebView লাগবে) — আসল ঢাকার পুরো ম্যাপ, ছবির জায়গা আর ছবি অ্যাপের ভেতরেই, তাই ইন্টারনেট ছাড়াই চলে; ক্লাসিক গল্পও হোম স্ক্রিনের বাটনে
 - **লোকাল সার্ভার:** `cd game && python3 -m http.server 8765` → http://localhost:8765
 
 ## যা যা আছে
@@ -61,7 +61,7 @@ OpenStreetMap-এর আসল রাস্তা, ১৫ লাখের বে
 ```bash
 python3 src/upgrade/patch.py        # src → game/index.html
 python3 tools/build_single.py       # game/ → dist/borsha-city-dhaka.html
-KS_PASS=yourpassword tools/build_apk.sh   # dist html → dist/borsha-city-dhaka.apk
+KS_PASS=yourpassword tools/build_apk.sh   # game/ ফোল্ডার (ম্যাপ আর ছবিসহ) → dist/borsha-city-dhaka.apk
 ```
 APK আপডেট বসাতে হলে প্রতিবার একই keystore দিয়ে সাইন করতে হবে। keystore কখনো রিপোতে রাখবে না।
 
