@@ -405,6 +405,7 @@ $('tutNext').onclick=tutNext; $('tutPrev').onclick=tutPrev; $('tutSkip').onclick
 // ---- settings (every control is live and saved)
 const SET_TABS=[
  ['gfx','🖥️ গ্রাফিক্স',[
+  {k:'gfx',t:'seg',l:'গ্রাফিক্স স্টাইল',o:[['basic','বেসিক'],['real','রিয়েল'],['ultra','আল্ট্রা রিয়েল']],d:'রিয়েল: আসল আকাশ-মেঘ, সূর্যের আলোয় কুয়াশা, ভেজা রাস্তা-ঢেউ, বৃষ্টির ছিটা, কালার গ্রেড (মোবাইলেও চলে)। আল্ট্রা: সাথে পানিতে প্রতিফলন, অ্যাম্বিয়েন্ট অক্লুশন, গড রে, ব্লুম, মোশন ব্লার (শক্তিশালী পিসি)'},
   {k:'quality',t:'seg',l:'কোয়ালিটি',o:[['auto','অটো'],['1080','1080p'],['2k','2K + শ্যাডো']],d:'অটো: FPS দেখে নিজে রেজোলিউশন আর শ্যাডো ঠিক করে'},
   {k:'scale',t:'range',l:'রেন্ডার স্কেল',min:50,max:100,step:5,u:'%',d:'কমালে দুর্বল ফোনেও স্মুথ চলে'},
   {k:'rainDen',t:'range',l:'বৃষ্টির ঘনত্ব',min:25,max:100,step:25,u:'%'},
@@ -475,6 +476,7 @@ function renderSettings(tab){
 function setSetting(k,v){ settings[k]=v; saveSettings(); applySetting(k); }
 function applySetting(k){
   if(k==='quality'||k==='scale'){ if(k==='quality'){ autoQ.scale=1; autoQ.shadows=!IS_TOUCH; } applyQuality(); }
+  if(k==='gfx') setGfx(settings.gfx);
   if(['muted','master','music','sfx','amb'].includes(k)) applyVolumes();
   if(k==='voice'||k==='muted'){ if(settings.voice===false||settings.muted) try{speechSynthesis.cancel();}catch(e){} else if(k==='voice') say('ভয়েস চালু হলো',{prio:2,pitch:1}); }
   if(['joySize','btnAlpha','leftHand'].includes(k)) applyTouchLayout();
@@ -550,7 +552,7 @@ function renderDash(){
    </article>
    <article class="card wide"><h4>🏅 সাম্প্রতিক অর্জন</h4>${recent.length?`<div class="badges">${recent.map(a=>`<span class="bdg"><span>${a.ic}</span>${esc(a.name)}</span>`).join('')}</div>`:'<p class="empty">এখনো কিছু নেই — প্রথম মিশনেই কয়েকটা পেয়ে যাবে!</p>'}</article>
   </div>`;
-  $('contBtn').onclick=continueGame; if($('newBtn')) $('newBtn').onclick=()=>newGame(0); $('misBtn').onclick=()=>goPage('missions');
+  $('contBtn').onclick=continueGame; RMAP.addSwitch(); if($('newBtn')) $('newBtn').onclick=()=>newGame(0); $('misBtn').onclick=()=>goPage('missions');
   $('nameBtn').onclick=async()=>{ const v=await askBox('তোমার নাম','প্রোফাইল আর রেকর্ডে দেখাবে (সর্বোচ্চ ১৬ অক্ষর)','সেভ করো',SAVE.profile.name); if(v!==null){ SAVE.profile.name=cleanName(v); writeSave(); renderDash(); renderNavFoot(); } };
   setTimeout(()=>$('contBtn')?.focus({preventScroll:true}),30);
 }
@@ -651,6 +653,7 @@ function perfTick(raw){ PERF.acc+=raw; PERF.n++; if(PERF.acc<.5) return; PERF.fp
 let menuA=0, menuT=0, menuSkip=0;
 function menuTick(dt){
   if((menuSkip^=1)||scrOn('setScr')||scrOn('dlg')||scrOn('tutScr')) return;
+  if(RMAP.on){ RMAP.menu(dt); return; }
   const d=Math.min(.1,dt*2); menuT+=d;
   for(const v of vehicles) if(v.ai) updateAI(v,d);
   manageTraffic(d); updatePeds(d,menuT); recyclePeds(d); tickInfra(d); for(const v of vehicles) bodyMotion(v,d); syncPeds(); syncPlayer();

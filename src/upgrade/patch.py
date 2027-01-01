@@ -27,10 +27,11 @@ rep('<div class="hud" id="radio"></div>','<div class="hud" id="radio"></div>\n<d
 # ---------- settings (versioned, validated, migrated from v1)
 old_set=s[s.index('const settings = {'):s.index('function saveSettings(){')]
 rep(old_set,'''const PRM=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const DEF_SET={quality:IS_TOUCH?'auto':'2k',scale:100,rainDen:100,fps:false,muted:false,master:85,music:50,sfx:85,amb:75,voice:true,voiceVol:100,radio:true,camSens:100,joySize:100,btnAlpha:100,leftHand:false,vibrate:true,diff:'normal',hints:true,reduce:PRM,noFlash:PRM,bigText:false};
+const DEF_SET={gfx:IS_TOUCH?'real':'ultra',quality:IS_TOUCH?'auto':'2k',scale:100,rainDen:100,fps:false,muted:false,master:85,music:50,sfx:85,amb:75,voice:true,voiceVol:100,radio:true,camSens:100,joySize:100,btnAlpha:100,leftHand:false,vibrate:true,diff:'normal',hints:true,reduce:PRM,noFlash:PRM,bigText:false};
 const settings={...DEF_SET};
 try{ const s=JSON.parse(localStorage.getItem('borsha_settings')||'null'); if(s&&typeof s==='object'){ if(s.sound===false) s.muted=true; for(const k in DEF_SET) if(k in s&&typeof s[k]===typeof DEF_SET[k]) settings[k]=s[k]; } }catch(e){}
 if(!['auto','1080','2k'].includes(settings.quality)) settings.quality=DEF_SET.quality;
+if(!['basic','real','ultra'].includes(settings.gfx)) settings.gfx=DEF_SET.gfx;
 if(!['easy','normal','hard','auto'].includes(settings.diff)) settings.diff='normal';
 for(const [k,a,b] of [['scale',50,100],['rainDen',25,100],['master',0,100],['music',0,100],['sfx',0,100],['amb',0,100],['voiceVol',0,100],['camSens',40,200],['joySize',70,140],['btnAlpha',40,100]]) settings[k]=clamp(Number(settings[k])||DEF_SET[k],a,b);
 const autoQ={scale:1,shadows:!IS_TOUCH};
@@ -204,10 +205,11 @@ const LD_TIPS=['💡 পানির নিচে ঘূর্ণি, বুদ�
     try{ await Promise.race([document.fonts.load('700 48px "Hind Siliguri"','বাংলা'),new Promise(r=>setTimeout(r,3000))]); }catch(e){}
     loadSave(); applyBody(); applyTouchLayout(); $('fps').style.display=settings.fps?'block':'none'; if(!settings.radio) $('radio').style.display='none';
     await step(.06,'গ্রাফিক্স তৈরি হচ্ছে…'); applyQuality(); buildAtlas(); buildVehicleAtlas();
-    await step(.18,'বৃহত্তর ঢাকা বানানো হচ্ছে — সাভার থেকে নরসিংদী…'); buildWorld();
-    await step(.62,'ম্যানহোলের ঢাকনা চুরি হচ্ছে… 😅'); buildInfra(); buildManholes(); buildMarkers();
-    await step(.7,'তিন নায়ক ঘুম থেকে উঠছে…'); buildPlayer(); HEROES.forEach(H=>{ if(SAVE.outfits[H.id].cur) applyOutfit(H); }); buildAircraft(); buildBaseMap(); buildWeapons(); buildFX();
-    await step(.84,'মানুষ আর গাড়ি রাস্তায় নামছে…'); buildPeds(IS_TOUCH?34:60,IS_TOUCH?10:18); for(let i=0;i<(IS_TOUCH?30:55);i++) spawnAI(null,25,280); spawnDeckCars();
+    await step(.18,RMAP.on?'আসল ঢাকার ম্যাপ নামানো হচ্ছে (OpenStreetMap)…':'বৃহত্তর ঢাকা বানানো হচ্ছে — সাভার থেকে নরসিংদী…');
+    if(RMAP.on){ if(!await RMAP.boot()){ buildWorld(); setTimeout(()=>toast('⚠️ আসল ঢাকার ম্যাপ লোড হয়নি — ক্লাসিক ম্যাপ চালু হলো',5),1500); } } else buildWorld();
+    await step(.62,'ম্যানহোলের ঢাকনা চুরি হচ্ছে… 😅'); if(!RMAP.on){ buildInfra(); buildManholes(); } buildMarkers();
+    await step(.7,'তিন নায়ক ঘুম থেকে উঠছে…'); buildPlayer(); HEROES.forEach(H=>{ if(SAVE.outfits[H.id].cur) applyOutfit(H); }); if(!RMAP.on){ buildAircraft(); buildBaseMap(); } buildWeapons(); buildFX();
+    await step(.84,'মানুষ আর গাড়ি রাস্তায় নামছে…'); if(!RMAP.on){ buildPeds(IS_TOUCH?34:60,IS_TOUCH?10:18); for(let i=0;i<(IS_TOUCH?30:55);i++) spawnAI(null,25,280); spawnDeckCars(); }
     await step(.96,'শেষ ছোঁয়া…'); camYaw=player.h+.5; rainLevel=rainTarget=.45; cloudLevel=cloudTarget=.75;
     syncPeds(); syncPlayer(); updateCamera(0,true); updateSky(.016); renderer.render(scene,camera);
     ldProgress(1,'তৈরি!'); hudLevel(true);
@@ -216,7 +218,9 @@ const LD_TIPS=['💡 পানির নিচে ঘূর্ণি, বুদ�
   }catch(e){ showError('লোড করার সময় সমস্যা: '+(e&&e.message||e)); }
 })();
 '''
-s=s[:a]+meta+'\n'+open(J('src','upgrade','boss.js')).read()+'\n'+open(J('src','upgrade','infra.js')).read()+'\n'+boot+s[b:]
+REAL=os.environ.get('BORSHA_NO_REAL')!='1'
+hooks=open(J('src','upgrade','real.js')).read()+'\n'+open(J('src','upgrade','realmap.js')).read() if REAL else "function drawFrame(){ if(window.__camHook) window.__camHook(camera); renderer.render(scene,camera); }\nfunction realInit(){}\n"
+s=s[:a]+meta+'\n'+open(J('src','upgrade','boss.js')).read()+'\n'+open(J('src','upgrade','infra.js')).read()+'\n'+hooks+'\n'+boot+s[b:]
 n_ok+=1
 rep("window.__dbg={RING_SEGS,","window.__dbg={get SAVE(){return SAVE},settings,beginStory,restoreRun,completeStep,win,showDefeat,fail,toMenu,persist,continueGame,newGame,togglePause,openSettings,closeSettings,goPage,showTutorial,tutEnd,applyOutfit,HEROES,MUS,AU,PERF,DF,get heroIdx(){return heroIdx},jobs,RING_SEGS,")
 # rain/cloud targets follow the instant levels when a story begins
@@ -224,6 +228,13 @@ rep("  else { water.level=i>=2?prevM.water:0; rainLevel=i>=2?prevM.rain:0; cloud
 rep("window.__dbg={get SAVE(){return SAVE},","window.__dbg={get SAVE(){return SAVE},KB,kx,toggleFS,")
 rep('state.time+=dt; state.stepT+=dt; state.clock+=dt*14;','state.time+=dt; if(!bossOn()) state.stepT+=dt; state.clock+=dt*14;')
 rep("window.__dbg={get SAVE(){return SAVE},","window.__dbg={get SAVE(){return SAVE},updatePlayer,keys,DECKS,METRO,INFRA,deckAt,cellAt,roadAt,CODE_NAME,hurtPlayer,blocked,bossMelee,curW,buildTank,buildSultan,buildCommando,BOSS,ARENA,bossStart,bossDamage,bossAbort,arenaBlock,")
+rep("window.__dbg={get SAVE(){return SAVE},","window.__dbg={get SAVE(){return SAVE},weather(r,c,w,clock){ if(r!=null) rainLevel=rainTarget=r; if(c!=null) cloudLevel=cloudTarget=c; if(w!=null) water.level=water.target=w; if(clock!=null) state.clock=clock; },get rainLevel(){return rainLevel},camera,renderer,scene,player,vehicles,")
+rep("buildWeapons(); buildFX();","buildWeapons(); buildFX(); realInit();")
+rep('  playTick(dt);\n','  playTick(dt);\n  if(RMAP.on){ RMAP.frame(dt); return; }\n')
+nr=s.count('renderer.render(scene,camera)')
+s=s.replace('renderer.render(scene,camera)','drawFrame()')
+s=s.replace("function drawFrame(){ if(window.__camHook) window.__camHook(camera); drawFrame(); }","function drawFrame(){ if(window.__camHook) window.__camHook(camera); renderer.render(scene,camera); }")
+print('render calls routed:',nr)
 open(P,'w').write(s)
 print('patched OK',n_ok,'edits, size',len(s))
 for bad in ['settings.sound','startBtn','winStats','keysHelp',"style.display!=='flex'&&$('mapScreen')"]:

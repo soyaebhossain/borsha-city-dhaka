@@ -419,6 +419,9 @@ body.lefty #joyHint{left:auto;right:8%}
 @media (pointer:coarse){ #bossBar{top:calc(60px + env(safe-area-inset-top));width:min(440px,52vw)} #bossBar b{font-size:17px} #bossBar small{display:none} }
 @media (pointer:coarse) and (orientation:portrait){ #bossBar{top:calc(212px + env(safe-area-inset-top));width:90vw} }
 
+/* real graphics: soft lens vignette (ultra draws its own in the composite) */
+body.gfxreal #game::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 58%,rgba(0,0,0,.26) 100%)}
+
 </style>
 <script type="importmap">{"imports":{"three":"./three.module.min.js","three/addons/":"./addons/"}}</script>
 </head>
@@ -549,10 +552,11 @@ const lerpAngle=(a,b,t)=>{let d=((b-a+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2
 
 // ================= settings
 const PRM=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const DEF_SET={quality:IS_TOUCH?'auto':'2k',scale:100,rainDen:100,fps:false,muted:false,master:85,music:50,sfx:85,amb:75,voice:true,voiceVol:100,radio:true,camSens:100,joySize:100,btnAlpha:100,leftHand:false,vibrate:true,diff:'normal',hints:true,reduce:PRM,noFlash:PRM,bigText:false};
+const DEF_SET={gfx:IS_TOUCH?'real':'ultra',quality:IS_TOUCH?'auto':'2k',scale:100,rainDen:100,fps:false,muted:false,master:85,music:50,sfx:85,amb:75,voice:true,voiceVol:100,radio:true,camSens:100,joySize:100,btnAlpha:100,leftHand:false,vibrate:true,diff:'normal',hints:true,reduce:PRM,noFlash:PRM,bigText:false};
 const settings={...DEF_SET};
 try{ const s=JSON.parse(localStorage.getItem('borsha_settings')||'null'); if(s&&typeof s==='object'){ if(s.sound===false) s.muted=true; for(const k in DEF_SET) if(k in s&&typeof s[k]===typeof DEF_SET[k]) settings[k]=s[k]; } }catch(e){}
 if(!['auto','1080','2k'].includes(settings.quality)) settings.quality=DEF_SET.quality;
+if(!['basic','real','ultra'].includes(settings.gfx)) settings.gfx=DEF_SET.gfx;
 if(!['easy','normal','hard','auto'].includes(settings.diff)) settings.diff='normal';
 for(const [k,a,b] of [['scale',50,100],['rainDen',25,100],['master',0,100],['music',0,100],['sfx',0,100],['amb',0,100],['voiceVol',0,100],['camSens',40,200],['joySize',70,140],['btnAlpha',40,100]]) settings[k]=clamp(Number(settings[k])||DEF_SET[k],a,b);
 const autoQ={scale:1,shadows:!IS_TOUCH};
@@ -2942,9 +2946,10 @@ function frame(now){
   requestAnimationFrame(frame);
   const raw=Math.max(0,(now-last)/1000); let dt=Math.min(.05,raw); last=now; perfTick(raw);
   if(!state.started){ menuTick(dt); return; }
-  if(state.paused){ if(needRender){ needRender=false; renderer.render(scene,camera); } return; }
+  if(state.paused){ if(needRender){ needRender=false; drawFrame(); } return; }
   state.time+=dt; if(!bossOn()) state.stepT+=dt; state.clock+=dt*14;
   playTick(dt);
+  if(RMAP.on){ RMAP.frame(dt); return; }
   updatePlayer(dt);
   for(const v of vehicles) if(v.ai) updateAI(v,dt);
   updatePolice(dt);
@@ -2983,7 +2988,7 @@ function frame(now){
   updateCamera(dt,false);
   miniT-=dt; if(miniT<=0){miniT=1/20;drawMini();}
   updateHUD(dt);
-  renderer.render(scene,camera);
+  drawFrame();
 }
 
 // ================= META · save data, profile, progression, achievements, daily, difficulty, music, effects, menus
@@ -3393,6 +3398,7 @@ $('tutNext').onclick=tutNext; $('tutPrev').onclick=tutPrev; $('tutSkip').onclick
 // ---- settings (every control is live and saved)
 const SET_TABS=[
  ['gfx','🖥️ গ্রাফিক্স',[
+  {k:'gfx',t:'seg',l:'গ্রাফিক্স স্টাইল',o:[['basic','বেসিক'],['real','রিয়েল'],['ultra','আল্ট্রা রিয়েল']],d:'রিয়েল: আসল আকাশ-মেঘ, সূর্যের আলোয় কুয়াশা, ভেজা রাস্তা-ঢেউ, বৃষ্টির ছিটা, কালার গ্রেড (মোবাইলেও চলে)। আল্ট্রা: সাথে পানিতে প্রতিফলন, অ্যাম্বিয়েন্ট অক্লুশন, গড রে, ব্লুম, মোশন ব্লার (শক্তিশালী পিসি)'},
   {k:'quality',t:'seg',l:'কোয়ালিটি',o:[['auto','অটো'],['1080','1080p'],['2k','2K + শ্যাডো']],d:'অটো: FPS দেখে নিজে রেজোলিউশন আর শ্যাডো ঠিক করে'},
   {k:'scale',t:'range',l:'রেন্ডার স্কেল',min:50,max:100,step:5,u:'%',d:'কমালে দুর্বল ফোনেও স্মুথ চলে'},
   {k:'rainDen',t:'range',l:'বৃষ্টির ঘনত্ব',min:25,max:100,step:25,u:'%'},
@@ -3463,6 +3469,7 @@ function renderSettings(tab){
 function setSetting(k,v){ settings[k]=v; saveSettings(); applySetting(k); }
 function applySetting(k){
   if(k==='quality'||k==='scale'){ if(k==='quality'){ autoQ.scale=1; autoQ.shadows=!IS_TOUCH; } applyQuality(); }
+  if(k==='gfx') setGfx(settings.gfx);
   if(['muted','master','music','sfx','amb'].includes(k)) applyVolumes();
   if(k==='voice'||k==='muted'){ if(settings.voice===false||settings.muted) try{speechSynthesis.cancel();}catch(e){} else if(k==='voice') say('ভয়েস চালু হলো',{prio:2,pitch:1}); }
   if(['joySize','btnAlpha','leftHand'].includes(k)) applyTouchLayout();
@@ -3538,7 +3545,7 @@ function renderDash(){
    </article>
    <article class="card wide"><h4>🏅 সাম্প্রতিক অর্জন</h4>${recent.length?`<div class="badges">${recent.map(a=>`<span class="bdg"><span>${a.ic}</span>${esc(a.name)}</span>`).join('')}</div>`:'<p class="empty">এখনো কিছু নেই — প্রথম মিশনেই কয়েকটা পেয়ে যাবে!</p>'}</article>
   </div>`;
-  $('contBtn').onclick=continueGame; if($('newBtn')) $('newBtn').onclick=()=>newGame(0); $('misBtn').onclick=()=>goPage('missions');
+  $('contBtn').onclick=continueGame; RMAP.addSwitch(); if($('newBtn')) $('newBtn').onclick=()=>newGame(0); $('misBtn').onclick=()=>goPage('missions');
   $('nameBtn').onclick=async()=>{ const v=await askBox('তোমার নাম','প্রোফাইল আর রেকর্ডে দেখাবে (সর্বোচ্চ ১৬ অক্ষর)','সেভ করো',SAVE.profile.name); if(v!==null){ SAVE.profile.name=cleanName(v); writeSave(); renderDash(); renderNavFoot(); } };
   setTimeout(()=>$('contBtn')?.focus({preventScroll:true}),30);
 }
@@ -3639,6 +3646,7 @@ function perfTick(raw){ PERF.acc+=raw; PERF.n++; if(PERF.acc<.5) return; PERF.fp
 let menuA=0, menuT=0, menuSkip=0;
 function menuTick(dt){
   if((menuSkip^=1)||scrOn('setScr')||scrOn('dlg')||scrOn('tutScr')) return;
+  if(RMAP.on){ RMAP.menu(dt); return; }
   const d=Math.min(.1,dt*2); menuT+=d;
   for(const v of vehicles) if(v.ai) updateAI(v,d);
   manageTraffic(d); updatePeds(d,menuT); recyclePeds(d); tickInfra(d); for(const v of vehicles) bodyMotion(v,d); syncPeds(); syncPlayer();
@@ -3653,7 +3661,7 @@ function menuTick(dt){
     menuA+=d*.04; const t=pedTarget();
     camera.position.set(t.x+Math.sin(menuA)*85,78,t.z+Math.cos(menuA)*85); camera.lookAt(t.x-Math.sin(menuA)*30,0,t.z-Math.cos(menuA)*30);
   }
-  renderer.render(scene,camera);
+  drawFrame();
 }
 
 // ---- reliability: errors, context loss, mobile gestures
@@ -4337,6 +4345,738 @@ function infraLabels(){ const out=[];
   out.push(['Ⓜ MRT-6 উড়াল (চালু)',roadC(10)-70,roadC(11)],['Ⓜ MRT-1 উড়াল (নির্মাণাধীন)',roadC(17)+10,roadC(10)-20],['Ⓜ MRT-1 পাতাল',roadC(15)+52,roadC(12)+30],['Ⓜ MRT-5 উড়াল → পাতাল',roadC(6),roadC(13)+26]);
   return out; }
 
+// ================= REAL graphics: HDR-style sky + clouds, image-based light from the live sky, height fog with sun glow,
+// normal/roughness maps, water shader, wet roads with rain ripples, contact AO, filmic colour grade, rain particles and
+// (ultra) planar reflections, SSAO, god rays, bloom, motion blur. Three styles: basic (original), real (mobile-safe), ultra.
+const REALX=(()=>{
+const T=THREE, SC=T.ShaderChunk;
+const R={mode:'basic',last:performance.now(),time:0,wet:0,lite:false,lowT:0,hemiBase:1,hemiSet:-1,fpsDropNoted:false,nearWater:false,nwT:0};
+const ORIG={tm:SC.tonemapping_pars_fragment,fog:SC.fog_fragment,ao:SC.aomap_fragment};
+
+// ---------- colour grade (shared by the tone-mapping chunk and the ultra composite)
+const GRADE=`
+vec3 realACES( vec3 c ){
+	const mat3 I = mat3( 0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777 );
+	const mat3 O = mat3( 1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602 );
+	c = I * c; vec3 a = c * ( c + 0.0245786 ) - 0.000090537; vec3 b = c * ( 0.983729 * c + 0.4329510 ) + 0.238081;
+	return clamp( O * ( a / b ), 0.0, 1.0 );
+}
+vec3 realGrade( vec3 c ){
+	c = realACES( c );
+	float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
+	c = mix( vec3( l ), c, 1.10 );
+	c = clamp( c, 0.0, 1.0 ); c = mix( c, c * c * ( 3.0 - 2.0 * c ), 0.22 );
+	l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
+	c += vec3( -0.012, 0.002, 0.016 ) * ( 1.0 - l ) * ( 1.0 - l ) + vec3( 0.020, 0.008, -0.014 ) * l * l;
+	return clamp( c, 0.0, 1.0 );
+}
+`;
+const TM_REAL=ORIG.tm.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',GRADE+'\nvec3 CustomToneMapping( vec3 color ) { return realGrade( color * toneMappingExposure / 0.6 ); }');
+// fog: keep the game's exp² fog, add ground haze that thins with height and a warm glow towards the sun (lit materials only)
+const FOG_REAL=`#ifdef USE_FOG
+	#ifdef FOG_EXP2
+		float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+	#else
+		float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+	#endif
+	vec3 fogC = fogColor;
+	#if defined( RE_Direct ) && ( NUM_DIR_LIGHTS > 0 ) && defined( FOG_EXP2 )
+	{
+		vec3 rvV = - vViewPosition; float rDist = length( rvV ); vec3 rdV = rvV / max( rDist, 0.001 );
+		vec3 rdW = rdV * mat3( viewMatrix );
+		float rhf = 0.03, rY = rdW.y, re0 = exp( - rhf * max( cameraPosition.y, 0.0 ) );
+		float rInt = abs( rY ) > 0.002 ? re0 * ( 1.0 - exp( - rhf * rY * rDist ) ) / ( rhf * rY ) : re0 * rDist;
+		fogFactor = max( fogFactor, ( 1.0 - exp( - fogDensity * 1.5 * rInt ) ) * 0.62 );
+		float rMu = max( dot( rdV, directionalLights[ 0 ].direction ), 0.0 );
+		fogC += directionalLights[ 0 ].color * ( pow( rMu, 5.0 ) * 0.09 + pow( rMu, 40.0 ) * 0.20 );
+	}
+	#endif
+	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogC, fogFactor );
+#endif`;
+// contact AO: walls, cars and people darken near the ground (cheap, every lit material)
+const AO_REAL=ORIG.ao+`
+#if defined( RE_Direct )
+{
+	vec3 rWp = cameraPosition + ( - vViewPosition ) * mat3( viewMatrix );
+	vec3 rNw = normal * mat3( viewMatrix );
+	float rAo = 1.0 - ( 1.0 - smoothstep( 0.0, 2.6, rWp.y ) ) * 0.5 * ( 1.0 - abs( rNw.y ) );
+	reflectedLight.indirectDiffuse *= rAo;
+	reflectedLight.indirectSpecular *= mix( 1.0, rAo, 0.5 );
+	reflectedLight.directDiffuse *= mix( 1.0, rAo, 0.3 );
+}
+#endif`;
+function applyChunks(on){ SC.tonemapping_pars_fragment=on?TM_REAL:ORIG.tm; SC.fog_fragment=on?FOG_REAL:ORIG.fog; SC.aomap_fragment=on?AO_REAL:ORIG.ao; }
+
+// ---------- noise helpers used by sky / water / wet roads
+const NOISE=`
+float rh( vec2 p ){ p = fract( p * vec2( 233.34, 851.73 ) ); p += dot( p, p + 23.45 ); return fract( p.x * p.y ); }
+float rn( vec2 p ){ vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
+	return mix( mix( rh( i ), rh( i + vec2( 1.0, 0.0 ) ), f.x ), mix( rh( i + vec2( 0.0, 1.0 ) ), rh( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }
+vec2 rRipple( vec2 p, float t ){
+	vec2 c = floor( p ); vec2 f = fract( p ) - 0.5;
+	float h = rh( c ); float ph = fract( t * 1.3 + h );
+	vec2 o = ( vec2( rh( c + 1.7 ), rh( c + 4.3 ) ) - 0.5 ) * 0.5;
+	vec2 dv = f - o; float r = length( dv ); float k = ( r - ph * 0.45 ) / 0.07;
+	float a = exp( - k * k ) * ( 1.0 - ph ) * sin( k * 3.14159 );
+	return r > 0.0001 ? dv / r * a : vec2( 0.0 );
+}
+`;
+
+// ---------- sky with clouds (the game's colours drive it, so weather/evening/lightning keep working)
+const SKY0=skyMat.fragmentShader;
+const SKY1=`uniform vec3 top, bot, sunDir; uniform float sunAmt, uTime, uCloud, uRain, uEve; uniform vec3 uGround; varying vec3 vW;
+${NOISE}
+float fbm( vec2 p ){ float s = 0.0, a = 0.5; for( int i = 0; i < OCT; i ++ ){ s += a * rn( p ); p = mat2( 1.6, 1.2, -1.2, 1.6 ) * p + vec2( 3.1, 1.7 ); a *= 0.5; } return s; }
+void main(){
+	vec3 d = normalize( vW ); float mu = dot( d, sunDir );
+	vec3 c = mix( bot, top, pow( clamp( d.y * 1.5 + 0.04, 0.0, 1.0 ), 0.62 ) );
+	vec3 sunC = mix( vec3( 1.0, 0.93, 0.82 ), vec3( 1.0, 0.6, 0.3 ), uEve );
+	c += sunC * ( pow( max( mu, 0.0 ), 6.0 ) * 0.28 + pow( max( mu, 0.0 ), 60.0 ) * 0.5 ) * sunAmt;
+	c += sunC * smoothstep( 0.99955, 0.99975, mu ) * 14.0 * sunAmt;
+	if( d.y > -0.05 ){
+		float py = max( d.y, 0.0 ) + 0.06; vec2 uv = d.xz / py * 0.55 + uTime * vec2( 0.010, 0.0035 );
+		float n = fbm( uv ) + fbm( uv * 2.7 + vec2( uTime * 0.02, 0.0 ) ) * 0.18;
+		float cov = mix( 0.66, 0.05, uCloud );
+		float dens = smoothstep( cov, cov + mix( 0.26, 0.5, uCloud ), n );
+		float ls = fbm( uv + sunDir.xz * 0.06 );
+		float lit = clamp( 0.5 + ( n - ls ) * 3.0, 0.0, 1.0 );
+		vec3 amb = mix( bot, top, 0.45 ) * 1.05;
+		vec3 cc = mix( amb * 0.62, amb * 1.05 + sunC * sunAmt * 0.9, lit );
+		cc = mix( cc, amb * 0.5, uRain * 0.6 );
+		cc += sunC * pow( max( mu, 0.0 ), 10.0 ) * sunAmt * 0.6 * ( 1.0 - dens * 0.6 );
+		c = mix( c, cc, dens * smoothstep( -0.01, 0.16, d.y ) * 0.96 );
+	}
+	#ifdef ENV
+		c = mix( c, uGround, smoothstep( 0.0, -0.12, d.y ) );
+	#else
+		if( d.y < 0.0 ) c = mix( c, bot * 0.55, smoothstep( 0.0, -0.25, d.y ) );
+	#endif
+	gl_FragColor = vec4( c, 1.0 );
+	#include <tonemapping_fragment>
+	#include <colorspace_fragment>
+}`;
+Object.assign(skyMat.uniforms,{uTime:{value:0},uCloud:{value:0},uRain:{value:0},uEve:{value:0},uGround:{value:new T.Color(0x2a2620)}});
+const envSkyMat=new T.ShaderMaterial({uniforms:skyMat.uniforms,vertexShader:skyMat.vertexShader,fragmentShader:SKY1,defines:{OCT:3,ENV:1},side:T.BackSide,depthWrite:false,fog:false});
+const envScene=new T.Scene(); envScene.add(new T.Mesh(new T.SphereGeometry(50,32,16),envSkyMat));
+let pmrem=null, envRT=null, envT=0, envSig=-99; const ENV0=scene.environment;
+function envUpdate(dt){
+  envT-=dt; const sig=Math.max(cloudLevel,rainLevel*.9)*3.1+rainLevel*5.3+eve*7.7+(flashT>0?9:0);
+  if(envT>0&&Math.abs(sig-envSig)<.09) return;
+  envT=IS_TOUCH?10:3.5; envSig=sig; if(!pmrem) pmrem=new T.PMREMGenerator(renderer);
+  const rt=pmrem.fromScene(envScene,0,.1,200); const old=envRT; envRT=rt; scene.environment=rt.texture; if(old) old.dispose();
+}
+
+// ---------- shared uniforms for water / wet roads
+const DUMMY=new T.DataTexture(new Uint8Array([0,0,0,255]),1,1); DUMMY.needsUpdate=true;
+const U={uTime:{value:0},uWet:{value:0},uRain:{value:0},uRefl:{value:DUMMY},uReflMat:{value:new T.Matrix4()},uReflOn:{value:0},uReflH:{value:0}};
+const UDECL=`uniform float uTime, uWet, uRain, uReflOn, uReflH; uniform sampler2D uRefl; uniform mat4 uReflMat;\n${NOISE}\n`;
+const hooked=[];
+function hookMat(mat,tag,fn){
+  if(!mat||mat.userData.realTag) return; mat.userData.realTag=tag;
+  const prev=mat.onBeforeCompile, k0=prev?prev.toString().length+':'+tag:tag;
+  mat.onBeforeCompile=function(sh,r){ if(prev) prev.call(this,sh,r); if(R.mode==='basic') return; Object.assign(sh.uniforms,U); sh.fragmentShader=sh.fragmentShader.replace('void main() {',UDECL+'void main() {'); fn(sh); };
+  mat.customProgramCacheKey=()=>k0+'|'+(R.mode==='basic'?'B':'R'); hooked.push(mat);
+}
+const WET={
+  map:`#include <map_fragment>
+	vec3 rW = cameraPosition + ( - vViewPosition ) * mat3( viewMatrix );
+	float rWet = uWet * step( rW.y, 1.2 );
+	float rPud = smoothstep( 0.5, 0.74, rn( rW.xz * 0.07 ) * 0.7 + rn( rW.xz * 0.23 + 7.1 ) * 0.3 ) * rWet * PUD;
+	diffuseColor.rgb *= mix( 1.0, 0.6, rWet ) * mix( 1.0, 0.72, rPud );`,
+  rough:`#include <roughnessmap_fragment>
+	roughnessFactor = mix( roughnessFactor, mix( 0.3, 0.04, rPud ), rWet );`,
+  normal:`#include <normal_fragment_maps>
+	if( rPud > 0.01 ){
+		vec3 rUp = normalize( mat3( viewMatrix ) * vec3( 0.0, 1.0, 0.0 ) );
+		normal = normalize( mix( normal, rUp, min( 1.0, rPud * 1.3 ) ) );
+		if( uRain > 0.01 ){
+			vec2 rp = rRipple( rW.xz * 1.7, uTime ) + rRipple( rW.xz * 2.3 + 3.7, uTime * 1.13 + 0.5 );
+			vec3 rnW = normalize( vec3( - rp.x * 0.55, 1.0, - rp.y * 0.55 ) );
+			normal = normalize( mix( normal, mat3( viewMatrix ) * rnW, min( 1.0, rPud * 1.5 ) * uRain ) );
+		}
+	}`,
+  refl:`if( uReflOn > 0.5 && rWet > 0.01 ){
+		vec4 rpc = uReflMat * vec4( rW.x, uReflH, rW.z, 1.0 );
+		vec2 ruv = rpc.xy / rpc.w + normal.xy * 0.025;
+		vec3 rc = textureLod( uRefl, ruv, roughnessFactor * 6.0 ).rgb;
+		float rF = 0.04 + 0.96 * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 5.0 );
+		outgoingLight = mix( outgoingLight, rc, saturate( rF * 1.4 ) * mix( 0.2, 0.95, rPud / max( rWet, 0.001 ) ) * rWet );
+	}
+	#include <opaque_fragment>`};
+function wetHook(pud){ return sh=>{ sh.fragmentShader=sh.fragmentShader.replace('void main() {','#define PUD '+pud.toFixed(2)+'\nvoid main() {')
+  .replace('#include <map_fragment>',WET.map).replace('#include <roughnessmap_fragment>',WET.rough).replace('#include <normal_fragment_maps>',WET.normal).replace('#include <opaque_fragment>',WET.refl); }; }
+const WATER={
+  normal:`vec3 rW = cameraPosition + ( - vViewPosition ) * mat3( viewMatrix );
+	vec2 rq1 = rW.xz * 0.11 + uTime * vec2( 0.021, 0.013 ) * WSPD, rq2 = rW.xz * 0.27 - uTime * vec2( 0.017, 0.029 ) * WSPD;
+	vec2 rsl = ( texture2D( normalMap, rq1 ).xy * 2.0 - 1.0 + texture2D( normalMap, rq2 ).xy * 2.0 - 1.0 ) * WAVE;
+	if( uRain > 0.01 ) rsl += ( rRipple( rW.xz * 1.8, uTime ) + rRipple( rW.xz * 2.3 + 5.1, uTime * 1.2 + 0.3 ) ) * 0.8 * uRain;
+	normal = normalize( mat3( viewMatrix ) * normalize( vec3( rsl.x, 1.0, rsl.y ) ) );`,
+  out:`float rF = 0.02 + 0.98 * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 5.0 );
+	#ifdef FLOOD
+		diffuseColor.a = mix( diffuseColor.a * 0.85, min( 1.0, diffuseColor.a + 0.35 ), rF );
+	#endif
+	if( uReflOn > 0.5 ){
+		vec4 rpc = uReflMat * vec4( rW.x, uReflH, rW.z, 1.0 );
+		vec3 rc = textureLod( uRefl, rpc.xy / rpc.w + normal.xy * 0.045, 1.0 ).rgb;
+		outgoingLight = mix( outgoingLight, rc, saturate( rF * 1.1 + 0.12 ) );
+	}
+	#include <opaque_fragment>`};
+function waterHook(flood){ return sh=>{ sh.fragmentShader=sh.fragmentShader.replace('void main() {',(flood?'#define FLOOD\n#define WSPD 0.6\n#define WAVE 0.10\n':'#define WSPD 1.0\n#define WAVE 0.16\n')+'void main() {')
+  .replace('#include <normal_fragment_maps>',WATER.normal).replace('#include <opaque_fragment>',WATER.out); }; }
+
+// ---------- normal + roughness maps made from the game's painted textures (windows recess and catch the sky)
+const MAPC=new Map(), mapped=[];
+function texMaps(mat,opt){
+  const map=mat.map; if(!map||!map.image||!map.image.getContext) return;
+  const key=map.uuid+'|'+mat.roughness+'|'+mat.metalness+'|'+opt.glass; let c=MAPC.get(key);
+  if(!c){
+    const img=map.image, w=img.width, h=img.height; let src; try{ src=img.getContext('2d').getImageData(0,0,w,h).data; }catch(e){ return; }
+    const L=new Float32Array(w*h); for(let i=0;i<w*h;i++) L[i]=(src[i*4]*.299+src[i*4+1]*.587+src[i*4+2]*.114)/255;
+    const mk=()=>{ const cv=document.createElement('canvas'); cv.width=w; cv.height=h; return cv; };
+    const nc=mk(), rc=mk(), nx=nc.getContext('2d'), rx=rc.getContext('2d'), nd=nx.createImageData(w,h), rd=rx.createImageData(w,h), S=opt.str;
+    for(let y=0;y<h;y++){ const y0=((y-1+h)%h)*w, y1=y*w, y2=((y+1)%h)*w;
+      for(let x=0;x<w;x++){ const x0=(x-1+w)%w, x2=(x+1)%w, i=y1+x;
+        const gx=(L[y0+x2]+2*L[y1+x2]+L[y2+x2])-(L[y0+x0]+2*L[y1+x0]+L[y2+x0]);
+        const gy=(L[y2+x0]+2*L[y2+x]+L[y2+x2])-(L[y0+x0]+2*L[y0+x]+L[y0+x2]);
+        let ax=-gx*S*.25, ay=gy*S*.25, az=1; const l=Math.hypot(ax,ay,az); ax/=l; ay/=l; az/=l;
+        nd.data[i*4]=(ax*.5+.5)*255; nd.data[i*4+1]=(ay*.5+.5)*255; nd.data[i*4+2]=(az*.5+.5)*255; nd.data[i*4+3]=255;
+        const gl=opt.glass?Math.min(1,Math.max(0,(.27-L[i])/.13)):0;
+        const rough=Math.min(1,Math.max(.03,mat.roughness*(1-gl)+.12*gl+(L[i]-.5)*.08)), metal=Math.min(1,mat.metalness*(1-gl)+.5*gl);
+        rd.data[i*4]=255; rd.data[i*4+1]=rough*255; rd.data[i*4+2]=metal*255; rd.data[i*4+3]=255; } }
+    nx.putImageData(nd,0,0); rx.putImageData(rd,0,0);
+    const tx=cv=>{ const t=new T.CanvasTexture(cv); t.wrapS=map.wrapS; t.wrapT=map.wrapT; t.repeat.copy(map.repeat); t.offset.copy(map.offset); t.anisotropy=map.anisotropy; return t; };
+    c={n:tx(nc),r:opt.rough?tx(rc):null}; MAPC.set(key,c);
+  }
+  mapped.push({mat,o:{normalMap:mat.normalMap,normalScale:mat.normalScale.clone(),roughnessMap:mat.roughnessMap,metalnessMap:mat.metalnessMap,roughness:mat.roughness,metalness:mat.metalness},c,ns:opt.ns});
+}
+function applyMaps(on){
+  for(const m of mapped){ const mat=m.mat;
+    if(on){ mat.normalMap=m.c.n; mat.normalScale.set(m.ns,m.ns); if(m.c.r){ mat.roughnessMap=m.c.r; mat.metalnessMap=m.c.r; mat.roughness=1; mat.metalness=1; } }
+    else Object.assign(mat,{normalMap:m.o.normalMap,roughnessMap:m.o.roughnessMap,metalnessMap:m.o.metalnessMap,roughness:m.o.roughness,metalness:m.o.metalness}), mat.normalScale.copy(m.o.normalScale);
+    mat.needsUpdate=true; }
+}
+
+// ---------- particles: rain splashes (GPU, no CPU cost) + spray from wheels
+const SPL_N=IS_TOUCH?320:1100;
+const splash=(()=>{ const g=new T.BufferGeometry(), a=new Float32Array(SPL_N*3);
+  for(let i=0;i<SPL_N;i++){ a[i*3]=Math.random(); a[i*3+1]=Math.random(); a[i*3+2]=Math.random(); }
+  g.setAttribute('position',new T.BufferAttribute(a,3));
+  const m=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{uTime:U.uTime,uCam:{value:new T.Vector3()},uY:{value:0},uCol:{value:new T.Color()},uScale:{value:1}},
+    vertexShader:`uniform float uTime, uY, uScale; uniform vec3 uCam; varying float vA; varying float vF;
+    void main(){ vec3 s = position; float t = uTime / 0.34 + s.z * 7.0; float k = floor( t ), f = fract( t );
+      vec2 h = fract( sin( vec2( k * 12.9898 + s.x * 78.233, k * 39.346 + s.y * 11.135 ) ) * 43758.5453 );
+      vec2 off = ( h * 2.0 - 1.0 ) * 22.0; vec3 p = vec3( uCam.x + off.x, uY + 0.02, uCam.z + off.y );
+      vA = ( 1.0 - f ) * smoothstep( 0.0, 0.12, f ) * smoothstep( 22.0, 10.0, length( off ) ); vF = f;
+      vec4 mv = viewMatrix * vec4( p, 1.0 ); gl_Position = projectionMatrix * mv; gl_PointSize = ( 14.0 + f * 34.0 ) * uScale / max( 1.0, - mv.z ); }`,
+    fragmentShader:`uniform vec3 uCol; varying float vA; varying float vF;
+    void main(){ vec2 q = gl_PointCoord - 0.5; q.y *= 1.7; float r = length( q );
+      float ring = smoothstep( 0.5, 0.36, r ) * smoothstep( 0.18 + vF * 0.18, 0.3 + vF * 0.15, r );
+      float drop = smoothstep( 0.1, 0.0, length( q - vec2( 0.0, -0.12 - vF * 0.2 ) ) ) * ( 1.0 - vF );
+      float a = ( ring * 0.7 + drop ) * vA; if( a < 0.02 ) discard; gl_FragColor = vec4( uCol, a * 0.75 ); }`});
+  const p=new T.Points(g,m); p.frustumCulled=false; p.renderOrder=3; p.visible=false; scene.add(p); return p; })();
+const SPR_N=IS_TOUCH?260:700;
+const spray=(()=>{ const g=new T.BufferGeometry(); const pos=new Float32Array(SPR_N*3), al=new Float32Array(SPR_N);
+  g.setAttribute('position',new T.BufferAttribute(pos,3)); g.setAttribute('alpha',new T.BufferAttribute(al,1));
+  const m=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{uCol:{value:new T.Color()},uScale:{value:1}},
+    vertexShader:`attribute float alpha; uniform float uScale; varying float vA; void main(){ vA = alpha; vec4 mv = modelViewMatrix * vec4( position, 1.0 ); gl_Position = projectionMatrix * mv; gl_PointSize = ( 30.0 + ( 1.0 - alpha ) * 60.0 ) * uScale / max( 1.0, - mv.z ); }`,
+    fragmentShader:`uniform vec3 uCol; varying float vA; void main(){ float r = length( gl_PointCoord - 0.5 ); float a = smoothstep( 0.5, 0.0, r ) * vA * 0.42; if( a < 0.01 ) discard; gl_FragColor = vec4( uCol, a ); }`});
+  const p=new T.Points(g,m); p.frustumCulled=false; p.renderOrder=3; p.visible=false; scene.add(p);
+  p.userData={vel:new Float32Array(SPR_N*3),life:new Float32Array(SPR_N),i:0}; return p; })();
+function sprayTick(dt){
+  const P=spray.geometry.attributes.position.array, A=spray.geometry.attributes.alpha.array, D=spray.userData, V=D.vel, Lf=D.life;
+  const wet=Math.max(R.wet,water.level>.02?1:0), wl=water.level, cx=camera.position.x, cz=camera.position.z;
+  if(wet>.15) for(const v of vehicles){ const sp=Math.abs(v.spd||0); if(sp<4||!v.mesh||!v.mesh.visible||Math.abs(v.x-cx)>45||Math.abs(v.z-cz)>45||(v.mesh.position.y>1.5)) continue;
+    const n=Math.min(IS_TOUCH?2:4,Math.floor(sp*.18*wet*(1+wl*3)*dt*60)), fx=Math.sin(v.h), fz=Math.cos(v.h), rear=(v.circ?Math.min(...v.circ):-1.2)-(v.cr||.8)*.4, sgn=Math.sign(v.spd||1);
+    for(let k=0;k<n;k++){ const i=D.i; D.i=(D.i+1)%SPR_N; const side=(k%2?1:-1)*(v.cr||.8)*.75;
+      P[i*3]=v.x+fx*rear+fz*side; P[i*3+1]=wl+.15; P[i*3+2]=v.z+fz*rear-fx*side;
+      const b=-sgn*sp*.16; V[i*3]=fx*b+(Math.random()-.5)*1.6+fz*side*.8; V[i*3+1]=1.2+Math.random()*2.2+wl*4; V[i*3+2]=fz*b+(Math.random()-.5)*1.6-fx*side*.8; Lf[i]=.55+Math.random()*.35; } }
+  let live=0;
+  for(let i=0;i<SPR_N;i++){ if(Lf[i]<=0){ A[i]=0; continue; } live++; Lf[i]-=dt; V[i*3+1]-=9.8*dt; P[i*3]+=V[i*3]*dt; P[i*3+1]=Math.max(wl,P[i*3+1]+V[i*3+1]*dt); P[i*3+2]+=V[i*3+2]*dt; A[i]=Math.max(0,Lf[i]/.9); }
+  spray.visible=live>0; if(live){ spray.geometry.attributes.position.needsUpdate=true; spray.geometry.attributes.alpha.needsUpdate=true; }
+}
+
+// ---------- ultra: post-processing + planar reflection
+const FSQ=`varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }`;
+const fsq=(frag,uniforms,defines)=>new T.ShaderMaterial({vertexShader:FSQ,fragmentShader:frag,uniforms,defines:defines||{},depthTest:false,depthWrite:false,toneMapped:false});
+const quad=new T.Mesh(new T.PlaneGeometry(2,2)); quad.frustumCulled=false; const qScene=new T.Scene(); qScene.add(quad); const qCam=new T.Camera();
+function pass(mat,rt){ quad.material=mat; renderer.setRenderTarget(rt); renderer.render(qScene,qCam); }
+const PP={w:0,h:0}, _sz=new T.Vector2();
+const MSAA=IS_TOUCH?0:4;
+function mkRT(w,h,o){ return new T.WebGLRenderTarget(Math.max(1,w|0),Math.max(1,h|0),Object.assign({type:T.HalfFloatType,depthBuffer:false},o||{})); }
+function ensureRT(){
+  renderer.getDrawingBufferSize(_sz); const w=_sz.x, h=_sz.y; if(PP.w===w&&PP.h===h) return; PP.w=w; PP.h=h;
+  for(const k of ['scene','ao','ao2','g1','g2','refl','b0','b1','b2','b3','u0','u1','u2']) if(PP[k]) PP[k].dispose();
+  const dt=new T.DepthTexture(w,h); dt.type=T.UnsignedIntType;
+  PP.scene=mkRT(w,h,{depthBuffer:true,depthTexture:dt,samples:MSAA});
+  PP.ao=mkRT(w/2,h/2,{type:T.UnsignedByteType}); PP.ao2=mkRT(w/2,h/2,{type:T.UnsignedByteType});
+  PP.g1=mkRT(w/4,h/4,{type:T.UnsignedByteType}); PP.g2=mkRT(w/4,h/4,{type:T.UnsignedByteType});
+  PP.refl=mkRT(w/2,h/2,{depthBuffer:true,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
+  PP.b0=mkRT(w/2,h/2); PP.b1=mkRT(w/4,h/4); PP.b2=mkRT(w/8,h/8); PP.b3=mkRT(w/16,h/16); PP.u0=mkRT(w/2,h/2); PP.u1=mkRT(w/4,h/4); PP.u2=mkRT(w/8,h/8);
+}
+const M={};
+M.ao=fsq(`#include <packing>
+uniform sampler2D tDepth; uniform vec2 uRes; uniform mat4 uInvProj; uniform float uP11, uRad; varying vec2 vUv;
+vec3 vp( vec2 uv ){ float d = texture2D( tDepth, uv ).x; vec4 c = uInvProj * vec4( uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0 ); return c.xyz / c.w; }
+float hh( vec2 p ){ return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }
+void main(){
+	float d = texture2D( tDepth, vUv ).x; if( d > 0.99999 ){ gl_FragColor = vec4( 1.0 ); return; }
+	vec3 p = vp( vUv ); vec2 px = 1.0 / uRes;
+	vec3 pr = vp( vUv + vec2( px.x, 0.0 ) ), pl = vp( vUv - vec2( px.x, 0.0 ) ), pu = vp( vUv + vec2( 0.0, px.y ) ), pd = vp( vUv - vec2( 0.0, px.y ) );
+	vec3 dx = abs( pr.z - p.z ) < abs( pl.z - p.z ) ? pr - p : p - pl; vec3 dy = abs( pu.z - p.z ) < abs( pd.z - p.z ) ? pu - p : p - pd;
+	vec3 n = normalize( cross( dx, dy ) );
+	float sr = uRad * uP11 * 0.5 / max( 0.5, - p.z ); sr = min( sr, 0.12 );
+	float a0 = hh( vUv * uRes ) * 6.2832, occ = 0.0;
+	for( int i = 0; i < 12; i ++ ){
+		float fi = ( float( i ) + 0.5 ) / 12.0; float a = a0 + float( i ) * 2.39996;
+		vec2 suv = vUv + vec2( cos( a ) * uRes.y / uRes.x, sin( a ) ) * sqrt( fi ) * sr;
+		vec3 v = vp( suv ) - p; float l = length( v );
+		occ += max( 0.0, dot( v / max( l, 0.001 ), n ) - 0.12 ) * smoothstep( uRad * 1.6, uRad * 0.3, l );
+	}
+	gl_FragColor = vec4( vec3( clamp( 1.0 - occ / 12.0 * 1.6, 0.0, 1.0 ) ), 1.0 );
+}`,{tDepth:{value:null},uRes:{value:new T.Vector2()},uInvProj:{value:new T.Matrix4()},uP11:{value:1},uRad:{value:1.4}});
+const BLUR=`#include <packing>
+uniform sampler2D tIn, tDepth; uniform vec2 uDir; uniform float uNear, uFar; varying vec2 vUv;
+float lz( vec2 uv ){ return - perspectiveDepthToViewZ( texture2D( tDepth, uv ).x, uNear, uFar ); }
+void main(){ float z0 = lz( vUv ), s = 0.0, w = 0.0;
+	for( int i = -3; i <= 3; i ++ ){ vec2 uv = vUv + uDir * float( i ); float ww = exp( - float( i * i ) * 0.18 ) * exp( - abs( lz( uv ) - z0 ) / ( 0.03 * z0 + 0.05 ) ); s += texture2D( tIn, uv ).r * ww; w += ww; }
+	gl_FragColor = vec4( vec3( s / w ), 1.0 ); }`;
+M.blurH=fsq(BLUR,{tIn:{value:null},tDepth:{value:null},uDir:{value:new T.Vector2()},uNear:{value:.2},uFar:{value:800}});
+M.blurV=fsq(BLUR,{tIn:{value:null},tDepth:{value:null},uDir:{value:new T.Vector2()},uNear:{value:.2},uFar:{value:800}});
+M.god1=fsq(`uniform sampler2D tDepth, tColor; uniform vec2 uSun; uniform float uAsp; varying vec2 vUv;
+void main(){ float sky = step( 0.99999, texture2D( tDepth, vUv ).x ); vec2 dv = ( vUv - uSun ) * vec2( uAsp, 1.0 ); float g = max( 0.0, 1.0 - length( dv ) * 1.5 );
+	float lum = min( dot( texture2D( tColor, vUv ).rgb, vec3( 0.3, 0.59, 0.11 ) ), 4.0 ); gl_FragColor = vec4( sky * g * g * lum * 0.5, 0.0, 0.0, 1.0 ); }`,{tDepth:{value:null},tColor:{value:null},uSun:{value:new T.Vector2()},uAsp:{value:1}});
+M.god2=fsq(`uniform sampler2D tIn; uniform vec2 uSun; varying vec2 vUv;
+void main(){ vec2 dl = ( vUv - uSun ) / 48.0 * 0.92; vec2 uv = vUv; float dec = 1.0, s = 0.0; for( int i = 0; i < 48; i ++ ){ uv -= dl; s += texture2D( tIn, uv ).r * dec; dec *= 0.962; } gl_FragColor = vec4( s / 48.0 * 1.7, 0.0, 0.0, 1.0 ); }`,{tIn:{value:null},uSun:{value:new T.Vector2()}});
+M.pre=fsq(`uniform sampler2D tIn; uniform vec2 uPx; varying vec2 vUv;
+void main(){ vec3 c = ( texture2D( tIn, vUv + uPx * vec2( -0.5, -0.5 ) ).rgb + texture2D( tIn, vUv + uPx * vec2( 0.5, -0.5 ) ).rgb + texture2D( tIn, vUv + uPx * vec2( -0.5, 0.5 ) ).rgb + texture2D( tIn, vUv + uPx * vec2( 0.5, 0.5 ) ).rgb ) * 0.25;
+	float l = max( c.r, max( c.g, c.b ) ); float k = clamp( ( l - 0.9 ) / 1.2, 0.0, 1.0 ); gl_FragColor = vec4( min( c * k * k, vec3( 20.0 ) ), 1.0 ); }`,{tIn:{value:null},uPx:{value:new T.Vector2()}});
+M.down=fsq(`uniform sampler2D tIn; uniform vec2 uPx; varying vec2 vUv;
+void main(){ vec3 s = texture2D( tIn, vUv ).rgb * 4.0; s += texture2D( tIn, vUv - uPx ).rgb + texture2D( tIn, vUv + uPx ).rgb + texture2D( tIn, vUv + vec2( uPx.x, -uPx.y ) ).rgb + texture2D( tIn, vUv - vec2( uPx.x, -uPx.y ) ).rgb; gl_FragColor = vec4( s / 8.0, 1.0 ); }`,{tIn:{value:null},uPx:{value:new T.Vector2()}});
+M.up=fsq(`uniform sampler2D tIn, tCur; uniform vec2 uPx; varying vec2 vUv;
+void main(){ vec3 s = vec3( 0.0 ); vec2 o = uPx;
+	s += texture2D( tIn, vUv + vec2( -o.x * 2.0, 0.0 ) ).rgb + texture2D( tIn, vUv + vec2( o.x * 2.0, 0.0 ) ).rgb + texture2D( tIn, vUv + vec2( 0.0, -o.y * 2.0 ) ).rgb + texture2D( tIn, vUv + vec2( 0.0, o.y * 2.0 ) ).rgb;
+	s += ( texture2D( tIn, vUv + vec2( -o.x, o.y ) ).rgb + texture2D( tIn, vUv + vec2( o.x, o.y ) ).rgb + texture2D( tIn, vUv + vec2( -o.x, -o.y ) ).rgb + texture2D( tIn, vUv + vec2( o.x, -o.y ) ).rgb ) * 2.0;
+	gl_FragColor = vec4( s / 12.0 + texture2D( tCur, vUv ).rgb, 1.0 ); }`,{tIn:{value:null},tCur:{value:null},uPx:{value:new T.Vector2()}});
+M.comp=fsq(`#include <packing>
+uniform sampler2D tColor, tDepth, tAO, tBloom, tGod; uniform vec2 uRes; uniform float uAO, uBloom, uGod, uMB, uTime, uVig, uGrain, uCA, uSat, uWarm, uExp, uNear, uFar;
+uniform vec3 uGodCol; uniform mat4 uInvVP, uPrevVP; varying vec2 vUv;
+${GRADE}
+float hh( vec2 p ){ return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }
+void main(){
+	vec2 uv = vUv; vec3 c;
+	if( uMB > 0.001 ){
+		float d = texture2D( tDepth, uv ).x;
+		vec4 wp = uInvVP * vec4( uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0 ); wp /= wp.w;
+		vec4 pp = uPrevVP * wp; vec2 vel = ( uv - ( pp.xy / pp.w * 0.5 + 0.5 ) ) * uMB;
+		vel *= smoothstep( 7.0, 20.0, - perspectiveDepthToViewZ( d, uNear, uFar ) ) + step( 0.99999, d );
+		float L = length( vel ); if( L > 0.035 ) vel *= 0.035 / L;
+		c = vec3( 0.0 ); for( int i = 0; i < 8; i ++ ) c += texture2D( tColor, uv + vel * ( float( i ) / 7.0 - 0.5 ) ).rgb; c /= 8.0;
+	} else { vec2 ca = ( uv - 0.5 ) * uCA; c = vec3( texture2D( tColor, uv - ca ).r, texture2D( tColor, uv ).g, texture2D( tColor, uv + ca ).b ); }
+	c *= mix( 1.0, texture2D( tAO, uv ).r, uAO );
+	c += texture2D( tBloom, uv ).rgb * uBloom + texture2D( tGod, uv ).r * uGodCol * uGod;
+	c = realGrade( c * uExp );
+	float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); c = mix( vec3( l ), c, uSat ); c *= vec3( 1.0 + uWarm * 0.06, 1.0, 1.0 - uWarm * 0.06 );
+	vec2 v = uv - 0.5; c *= 1.0 - dot( v, v ) * uVig;
+	c = clamp( c, 0.0, 1.0 ); c = mix( c * 12.92, 1.055 * pow( c, vec3( 1.0 / 2.4 ) ) - 0.055, step( 0.0031308, c ) );
+	c += ( hh( uv * uRes + fract( uTime ) * 91.7 ) - 0.5 ) * uGrain;
+	gl_FragColor = vec4( c, 1.0 );
+}`,{tColor:{value:null},tDepth:{value:null},tAO:{value:null},tBloom:{value:null},tGod:{value:null},uRes:{value:new T.Vector2()},uAO:{value:.85},uBloom:{value:.32},uGod:{value:0},uMB:{value:0},uTime:{value:0},uVig:{value:.55},uGrain:{value:.018},uCA:{value:.0022},uSat:{value:1},uWarm:{value:0},uExp:{value:1.1/.6},uNear:{value:.2},uFar:{value:800},uGodCol:{value:new T.Color()},uInvVP:{value:new T.Matrix4()},uPrevVP:{value:new T.Matrix4()}});
+const WHITE=new T.DataTexture(new Uint8Array([255,255,255,255]),1,1); WHITE.needsUpdate=true;
+const BLACK=DUMMY;
+
+// planar reflection (mirrored camera with an oblique near plane, as in three's Reflector)
+const rv={cam:new T.PerspectiveCamera(),plane:new T.Plane(),n:new T.Vector3(0,1,0),rp:new T.Vector3(),cp:new T.Vector3(),rot:new T.Matrix4(),look:new T.Vector3(),clip:new T.Vector4(),view:new T.Vector3(),tgt:new T.Vector3(),q:new T.Vector4()};
+function renderReflection(h){
+  const {cam,plane,n,rp,cp,rot,look,clip,view,tgt,q}=rv; rp.set(0,h,0); cp.setFromMatrixPosition(camera.matrixWorld);
+  view.subVectors(rp,cp); if(view.dot(n)>0) return false;
+  view.reflect(n).negate().add(rp); rot.extractRotation(camera.matrixWorld);
+  look.set(0,0,-1).applyMatrix4(rot).add(cp); tgt.subVectors(rp,look).reflect(n).negate().add(rp);
+  cam.position.copy(view); cam.up.set(0,1,0).applyMatrix4(rot).reflect(n); cam.lookAt(tgt); cam.far=Math.min(camera.far,420); cam.updateMatrixWorld();
+  cam.projectionMatrix.copy(camera.projectionMatrix);
+  const tm=U.uReflMat.value; tm.set(.5,0,0,.5, 0,.5,0,.5, 0,0,.5,.5, 0,0,0,1); tm.multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+  plane.setFromNormalAndCoplanarPoint(n,rp).applyMatrix4(cam.matrixWorldInverse); clip.set(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant);
+  const e=cam.projectionMatrix.elements; q.x=(Math.sign(clip.x)+e[8])/e[0]; q.y=(Math.sign(clip.y)+e[9])/e[5]; q.z=-1; q.w=(1+e[10])/e[14];
+  clip.multiplyScalar(2/clip.dot(q)); e[2]=clip.x; e[6]=clip.y; e[10]=clip.z+1-.003; e[14]=clip.w; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+  const vis=[rain.visible,splash.visible,spray.visible,waterMesh.visible,MATS.water&&MATS.water.visible], skyPos=sky.position.clone();
+  rain.visible=splash.visible=spray.visible=waterMesh.visible=false; if(MATS.water) MATS.water.visible=false; sky.position.copy(cam.position);
+  const au=renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate=false;
+  renderer.setRenderTarget(PP.refl); renderer.render(scene,cam);
+  renderer.shadowMap.autoUpdate=au; [rain.visible,splash.visible,spray.visible,waterMesh.visible]=vis; if(MATS.water) MATS.water.visible=vis[4]; sky.position.copy(skyPos);
+  U.uReflH.value=h; return true;
+}
+const _vp=new T.Matrix4(), _ivp=new T.Matrix4(), _prev=new T.Matrix4(), _sp=new T.Vector3(); let prevOk=false;
+function drawUltra(dt){
+  ensureRT(); const w=PP.w, h=PP.h;
+  U.uReflOn.value=0; U.uRefl.value=DUMMY;
+  const wantR=!R.lite&&(R.wet>.05||water.level>.01||R.nearWater);
+  if(wantR){ camera.updateMatrixWorld(); if(renderReflection(water.level>.01?water.level:.01)){ U.uRefl.value=PP.refl.texture; U.uReflOn.value=1; } }
+  renderer.setRenderTarget(PP.scene); renderer.render(scene, camera);
+  const C=M.comp.uniforms, dtex=PP.scene.depthTexture;
+  // ambient occlusion
+  if(!R.lite){ const a=M.ao.uniforms; a.tDepth.value=dtex; a.uRes.value.set(w/2,h/2); a.uInvProj.value.copy(camera.projectionMatrixInverse); a.uP11.value=camera.projectionMatrix.elements[5]; pass(M.ao,PP.ao);
+    for(const [m,src,dst,dx,dy] of [[M.blurH,PP.ao,PP.ao2,2/w,0],[M.blurV,PP.ao2,PP.ao,0,2/h]]){ const u=m.uniforms; u.tIn.value=src.texture; u.tDepth.value=dtex; u.uDir.value.set(dx,dy); u.uNear.value=camera.near; u.uFar.value=camera.far; pass(m,dst); }
+    C.tAO.value=PP.ao.texture; C.uAO.value=.85; } else { C.tAO.value=WHITE; C.uAO.value=0; }
+  // god rays
+  const sa=skyMat.uniforms.sunAmt.value; _sp.copy(skyMat.uniforms.sunDir.value).multiplyScalar(500).add(camera.position).project(camera);
+  const onScr=_sp.z<1&&Math.abs(_sp.x)<1.4&&Math.abs(_sp.y)<1.4, fwd=camera.getWorldDirection(rv.look).dot(skyMat.uniforms.sunDir.value);
+  if(sa>.04&&onScr&&fwd>0){ const su=(_sp.x+1)/2, sv=(_sp.y+1)/2; const g=M.god1.uniforms; g.tDepth.value=dtex; g.tColor.value=PP.scene.texture; g.uSun.value.set(su,sv); g.uAsp.value=w/h; pass(M.god1,PP.g1);
+    M.god2.uniforms.tIn.value=PP.g1.texture; M.god2.uniforms.uSun.value.set(su,sv); pass(M.god2,PP.g2); C.tGod.value=PP.g2.texture; C.uGod.value=sa*.55*Math.min(1,fwd*2);
+    C.uGodCol.value.setRGB(1,.86-eve*.2,.66-eve*.3); } else { C.tGod.value=BLACK; C.uGod.value=0; }
+  // bloom (dual filter)
+  M.pre.uniforms.tIn.value=PP.scene.texture; M.pre.uniforms.uPx.value.set(1/w,1/h); pass(M.pre,PP.b0);
+  for(const [s,d] of [[PP.b0,PP.b1],[PP.b1,PP.b2],[PP.b2,PP.b3]]){ M.down.uniforms.tIn.value=s.texture; M.down.uniforms.uPx.value.set(1/s.width,1/s.height); pass(M.down,d); }
+  for(const [lo,cur,d] of [[PP.b3,PP.b2,PP.u2],[PP.u2,PP.b1,PP.u1],[PP.u1,PP.b0,PP.u0]]){ M.up.uniforms.tIn.value=lo.texture; M.up.uniforms.tCur.value=cur.texture; M.up.uniforms.uPx.value.set(1/lo.width,1/lo.height); pass(M.up,d); }
+  // composite
+  _vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse); _ivp.copy(_vp).invert();
+  const spd=player.inVeh?Math.abs(player.inVeh.spd||0):0;
+  C.tColor.value=PP.scene.texture; C.tDepth.value=dtex; C.tBloom.value=PP.u0.texture; C.uRes.value.set(w,h); C.uTime.value=R.time;
+  C.uMB.value=prevOk&&!settings.reduce?Math.min(1,Math.max(0,(spd-14)/22))*.9:0; C.uInvVP.value.copy(_ivp); C.uPrevVP.value.copy(_prev); C.uNear.value=camera.near; C.uFar.value=camera.far;
+  C.uBloom.value=.26+eve*.18; C.uSat.value=1-rainLevel*.12; C.uWarm.value=eve*(1-Math.max(cloudLevel,rainLevel))*1.2-rainLevel*.5; C.uExp.value=renderer.toneMappingExposure/.6;
+  renderer.setRenderTarget(null); pass(M.comp,null);
+  _prev.copy(_vp); prevOk=true;
+}
+
+// ---------- shadows: snap to texels so they don't shimmer while driving
+const _lx=new T.Vector3(), _ly=new T.Vector3(), _lz=new T.Vector3(), _off=new T.Vector3();
+function snapShadow(){ if(!sun.castShadow) return; const c=sun.shadow.camera, size=(c.right-c.left)/sun.shadow.mapSize.x;
+  _lz.subVectors(sun.position,sun.target.position).normalize(); _lx.set(0,1,0).cross(_lz); if(_lx.lengthSq()<1e-6) return; _lx.normalize(); _ly.copy(_lz).cross(_lx);
+  const t=sun.target.position, px=t.dot(_lx), py=t.dot(_ly); _off.copy(_lx).multiplyScalar(Math.round(px/size)*size-px).addScaledVector(_ly,Math.round(py/size)*size-py);
+  sun.position.add(_off); sun.target.position.add(_off); }
+function setShadowRes(n){ if(sun.shadow.mapSize.x===n) return; sun.shadow.mapSize.set(n,n); if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map=null; } }
+
+// ---------- per-frame
+function tick(){
+  const now=performance.now(); let dt=Math.min(.1,(now-R.last)/1000); R.last=now; if(!(dt>0)) dt=.016;
+  const live=!(state.started&&state.paused); if(live) R.time+=dt;
+  U.uTime.value=R.time; const su=skyMat.uniforms; su.uTime.value=R.time; su.uCloud.value=Math.max(cloudLevel,rainLevel*.9); su.uRain.value=rainLevel; su.uEve.value=eve;
+  su.uGround.value.copy(hemi.groundColor).multiplyScalar(.35+.3*(1-eve));
+  const wt=Math.max(Math.min(1,rainLevel*1.3),water.level>.01?1:0); R.wet+=(wt-R.wet)*Math.min(1,dt*(wt>R.wet?.6:.02)); U.uWet.value=R.wet; U.uRain.value=rainLevel;
+  if(hemi.intensity!==R.hemiSet) R.hemiBase=hemi.intensity; hemi.intensity=R.hemiBase*.8; R.hemiSet=hemi.intensity;
+  envUpdate(dt);
+  const fc=scene.fog.color; rain.material.color.copy(fc).multiplyScalar(1.3).addScalar(.05); rain.material.opacity=.28+.3*rainLevel;
+  const pr=renderer.getPixelRatio()*innerHeight/2;
+  splash.visible=rainLevel>.08; if(splash.visible){ const m=splash.material.uniforms; m.uCam.value.copy(camera.position); m.uY.value=water.level; m.uCol.value.copy(fc).multiplyScalar(1.5).addScalar(.1); m.uScale.value=pr/360;
+    splash.geometry.setDrawRange(0,Math.floor(SPL_N*Math.min(1,rainLevel*1.1))); }
+  spray.material.uniforms.uCol.value.copy(fc).multiplyScalar(1.4).addScalar(.12); spray.material.uniforms.uScale.value=pr/360; if(live) sprayTick(dt);
+  if(live&&(R.nwT-=dt)<0){ R.nwT=1; const ci=Math.floor((camera.position.x-ORIGIN)/CELL), cj=Math.floor((camera.position.z-ORIGIN)/CELL); let nw=false;
+    for(let a=-1;a<=1&&!nw;a++) for(let b=-1;b<=1;b++){ const c=cellAt(Math.max(0,Math.min(N-1,ci+a)),Math.max(0,Math.min(N-1,cj+b))); if(c==='R'||c==='L'){ nw=true; break; } } R.nearWater=nw; }
+  snapShadow();
+  // ultra too heavy for this machine? step down once instead of stuttering
+  if(R.mode==='ultra'&&state.started&&!state.paused){ if(PERF.fps<26) R.lowT+=dt; else R.lowT=Math.max(0,R.lowT-dt*.5);
+    if(R.lowT>8){ R.lowT=0; if(!R.lite){ R.lite=true; } else { set('real',true); toast('⚙️ FPS কম — গ্রাফিক্স "রিয়েল" মোডে নামানো হলো (সেটিংসে বদলানো যায়)',5); } } }
+  return dt;
+}
+function draw(){
+  if(window.__camHook) window.__camHook(camera);
+  if(R.mode==='basic'){ renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+  const dt=tick();
+  if(R.mode==='ultra') drawUltra(dt); else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
+}
+function set(m,session){
+  m=['basic','real','ultra'].includes(m)?m:'real'; const was=R.mode; R.mode=m; if(!session) R.lite=false;
+  applyChunks(m!=='basic');
+  renderer.toneMapping=m==='basic'?T.ACESFilmicToneMapping:T.CustomToneMapping; renderer.toneMappingExposure=m==='basic'?1.1:1.24;
+  skyMat.fragmentShader=m==='basic'?SKY0:SKY1; skyMat.defines=m==='basic'?{}:{OCT:IS_TOUCH?4:5}; skyMat.needsUpdate=true;
+  applyMaps(m!=='basic'); for(const mat of hooked) mat.needsUpdate=true;
+  if(m==='basic'){ scene.environment=ENV0; if(envRT){ envRT.dispose(); envRT=null; } splash.visible=spray.visible=false; if(R.hemiSet>=0) hemi.intensity=R.hemiBase; R.hemiSet=-1;
+    rain.material.color.set(0xb4bec8); rain.material.opacity=.5; } else envSig=-99;
+  setShadowRes(m==='ultra'?4096:2048); if(m==='ultra'){ sun.shadow.normalBias=.02; } else sun.shadow.normalBias=.03;
+  document.body.classList.toggle('gfxreal',m==='real'); prevOk=false;
+  if(typeof needRender!=='undefined') needRender=true;
+  if(was!==m) scene.traverse(o=>{ if(o.material) (Array.isArray(o.material)?o.material:[o.material]).forEach(x=>{ if(x.isMeshStandardMaterial||x.isMeshLambertMaterial||x.isMeshPhongMaterial) x.needsUpdate=true; }); });
+}
+function init(){
+  const FAC=['apt','balcony','tile','colonial','brick','market','factory','glass'];
+  for(const k of FAC) if(MATS[k]) texMaps(MATS[k],{str:2.4,ns:.9,rough:true,glass:true});
+  for(const m of facadeMats) if(!FAC.some(k=>MATS[k]===m)) texMaps(m,{str:2.4,ns:.9,rough:true,glass:true});
+  if(MATS.slab) texMaps(MATS.slab,{str:1.6,ns:.7,rough:true,glass:false});
+  if(MATS.road) texMaps(MATS.road,{str:1.4,ns:.55,rough:false,glass:false});
+  for(const k of ['grass','field','forest','sand']) if(MATS[k]) texMaps(MATS[k],{str:1.2,ns:.6,rough:false,glass:false});
+  hookMat(MATS.road,'wetroad',wetHook(1)); hookMat(MATS.slab,'wetslab',wetHook(.35));
+  hookMat(waterMat,'flood',waterHook(true)); hookMat(MATS.water,'river',waterHook(false));
+  set(settings.gfx||'real');
+}
+applyChunks(((typeof settings!=='undefined')&&settings.gfx)!=='basic');
+return {init,draw,set,R,U};
+})();
+function drawFrame(){ REALX.draw(); }
+function realInit(){ REALX.init(); }
+function setGfx(m){ REALX.set(m); }
+
+// ================= আসল ঢাকা (beta): the real Greater Dhaka from OpenStreetMap, streamed in 1 km tiles.
+// Open with ?map=real. Buildings are extruded from real footprints (height from floors), roads/rivers/parks follow the map.
+// Map data © OpenStreetMap contributors, ODbL. Tiles are built by tools/osm_extract.py + tools/osm_tiles.py.
+const RMAP=(()=>{
+const T=THREE, on=new URLSearchParams(location.search).get('map')==='real';
+const TILE=1000, SUB=250, NSUB=TILE/SUB;
+const RAD=IS_TOUCH?430:720, KEEP=RAD+220;               // building meshes inside RAD, dropped beyond KEEP
+const RM={on,idx:null,have:new Set(),tiles:new Map(),places:[],traffic:[],pieces:[],ends:new Map(),spawn:{x:-1010,z:4705},ok:false,err:'',streamT:0,trafT:0,mini:new Map()};
+// ---------- data
+async function getTile(tx,tz){
+  const r=await fetch(`map/t/${tx}_${tz}.json.gz`); if(!r.ok) throw new Error('tile '+r.status);
+  let b=new Uint8Array(await r.arrayBuffer());
+  if(b[0]===0x1f&&b[1]===0x8b) b=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  return JSON.parse(new TextDecoder().decode(b));
+}
+const key=(tx,tz)=>tx+'_'+tz, tOf=v=>Math.floor(v/TILE);
+function hash(a,b){ let h=Math.imul(a|0,374761393)^Math.imul(b|0,668265263); h=Math.imul(h^(h>>>13),1274126177); return ((h^(h>>>16))>>>0)/4294967296; }
+// ---------- materials (the game's own painted facades, so real buildings look like the rest of the game)
+let ROOF, RAIL, MARK;
+function makeMats(){
+  const wallTex=facadeTex('#ecebe6','win'), FV=facadeVariety();
+  const factTex=canvasTex(256,256,(g,w,h)=>{g.fillStyle='#ecebe6';g.fillRect(0,0,w,h);noise(g,w,h,500,.05,4);
+    for(const oy of[30,158]){ g.fillStyle='#2c3e50';g.fillRect(0,oy,w,46);g.fillStyle='#5d7a8c';for(let x=0;x<w;x+=32)g.fillRect(x+2,oy+3,28,40);} g.fillStyle='#1e5aa8';g.fillRect(0,110,w,16);});
+  const groundTex=canvasTex(256,256,(g,w,h)=>{ g.fillStyle='#8f8a7d'; g.fillRect(0,0,w,h);
+    for(let i=0;i<2600;i++){ const v=randInt(100,160); g.fillStyle=`rgba(${v},${v-6},${v-18},.45)`; g.fillRect(rand(0,w),rand(0,h),rand(1,3),rand(1,3)); }
+    for(let i=0;i<40;i++){ g.fillStyle=pick(['rgba(95,112,62,.25)','rgba(70,66,58,.25)','rgba(150,140,120,.3)']); g.beginPath(); g.arc(rand(0,w),rand(0,h),rand(8,30),0,7); g.fill(); } });
+  const riverNormal=waterNormal.clone(); riverNormal.repeat.set(1,1); riverNormal.needsUpdate=true;
+  const S=(o)=>new T.MeshStandardMaterial(o);
+  MATS={apt:S({map:wallTex,vertexColors:true,roughness:.88}),balcony:S({map:FV.balcony,vertexColors:true,roughness:.88}),tile:S({map:FV.tile,vertexColors:true,roughness:.4,metalness:.1}),
+    colonial:S({map:FV.colonial,vertexColors:true,roughness:.92}),brick:S({map:FV.brick,vertexColors:true,roughness:.95}),market:S({map:FV.market,vertexColors:true,roughness:.6}),glass:facadeMats[GLASS_IDX],
+    factory:S({map:factTex,vertexColors:true,roughness:.8}),props:paintMat,slab:S({map:sidewalkTex,roughness:.75}),field:S({map:paddyTex,roughness:.95}),forest:S({map:forestTex,roughness:.95}),
+    grass:S({map:grassTex,roughness:.95}),sand:S({map:sandTex,roughness:.95}),water:S({color:0x4b5a52,roughness:.06,metalness:.15,normalMap:riverNormal,normalScale:new T.Vector2(.35,.35)}),
+    road:S({map:asphaltTex,roughness:.55}),ground:S({map:groundTex,roughness:.93})};
+  MATS.glass.vertexColors=true; MATS.glass.needsUpdate=true;
+  asphaltTex.repeat.set(1,1); window._groundMat=MATS.road;
+  ROOF=S({vertexColors:true,roughness:.93}); RAIL=S({vertexColors:true,roughness:.85});
+  MARK=S({color:0xeeeeee,roughness:.6,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
+}
+// ---------- geometry helpers
+function Geo(){ return {p:[],n:[],u:[],c:[],i:[]}; }
+function finishGeo(G,colors){ if(!G.i.length) return null; const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(G.p,3)); g.setAttribute('normal',new T.BufferAttribute(new Int8Array(G.n),3,true)); g.setAttribute('uv',new T.Float32BufferAttribute(G.u,2));
+  if(colors) g.setAttribute('color',new T.BufferAttribute(new Uint8Array(G.c),4,true));
+  g.setIndex(G.p.length/3>65535?new T.Uint32BufferAttribute(G.i,1):new T.Uint16BufferAttribute(G.i,1)); g.computeBoundingSphere(); return g; }
+const _c=new T.Color();
+function vtx(G,x,y,z,nx,ny,nz,u,v,col){ G.p.push(x,y,z); G.n.push(Math.round(nx*127),Math.round(ny*127),Math.round(nz*127)); G.u.push(u,v); if(col) G.c.push(col[0],col[1],col[2],0); return G.p.length/3-1; }
+const TINTS=['#f1ece1','#ece4cf','#e9dfc7','#f0e6d2','#e3d9c6','#ead5c4','#dfe6e0','#e4e8ec','#f3e3b5','#eccbbb','#d9e2cf','#cfd9e3','#f2efe8','#e8e1d4'].map(h=>{ _c.set(h); return [_c.r*255|0,_c.g*255|0,_c.b*255|0]; });
+const WHITE=[255,255,255];
+function facadeFor(k,r,h,area){
+  if(k===4) return 'factory'; if(k===8) return 'brick';
+  if(k===3||h>38) return r<.42?'glass':r<.72?'tile':'apt';
+  if(k===1) return r<.45?'colonial':r<.75?'brick':'apt';
+  if(k===5||k===6) return r<.7?'apt':'balcony';
+  if(area<45) return r<.5?'brick':'colonial';
+  return r<.5?'apt':r<.78?'balcony':r<.88?'tile':r<.95?'colonial':'market';
+}
+// ---------- one 250 m block of buildings
+function buildBlock(t,bi){
+  const B=t.J.b, ids=t.blk[bi]; if(!ids||!ids.length) return null;
+  const per={}, roof=Geo(), ox=t.ox, oz=t.oz;
+  for(const id of ids){
+    const n=B.n[id], o=B.o[id], h=B.h[id]/10, mh=B.m[id]/10, k=B.k[id];
+    const xs=new Float64Array(n), zs=new Float64Array(n); let A=0;
+    for(let j=0;j<n;j++){ xs[j]=ox+B.p[(o+j)*2]/10; zs[j]=oz+B.p[(o+j)*2+1]/10; }
+    for(let j=0;j<n;j++){ const j2=(j+1)%n; A+=xs[j]*zs[j2]-xs[j2]*zs[j]; } A/=2;
+    const r=hash(Math.round(xs[0]*10),Math.round(zs[0]*10)), mat=facadeFor(k,r,h,Math.abs(A));
+    const plain=mat==='glass'||mat==='brick'||mat==='market', col=plain?WHITE:TINTS[Math.floor(r*977)%TINTS.length];
+    const G=per[mat]||(per[mat]=Geo()); let acc=0;
+    for(let j=0;j<n;j++){ const j2=(j+1)%n, ax=xs[j], az=zs[j], bx=xs[j2], bz=zs[j2], dx=bx-ax, dz=bz-az, L=Math.hypot(dx,dz); if(L<.05) continue;
+      let nx=dz/L, nz=-dx/L; if(A<0){ nx=-nx; nz=-nz; }
+      const u0=acc/8, u1=(acc+L)/8, v0=mh/6.8, v1=h/6.8; acc+=L;
+      const a=vtx(G,ax,mh,az,nx,0,nz,u0,v0,col), b=vtx(G,bx,mh,bz,nx,0,nz,u1,v0,col), c=vtx(G,bx,h,bz,nx,0,nz,u1,v1,col), d=vtx(G,ax,h,az,nx,0,nz,u0,v1,col);
+      if(A>0) G.i.push(a,c,b,a,d,c); else G.i.push(a,b,c,a,c,d); }
+    // flat roof, concrete with a little variation; water tank on bigger roofs comes from the colour only
+    const pts=[]; for(let j=0;j<n;j++) pts.push(new T.Vector2(xs[j],zs[j]));
+    let tri; try{ tri=T.ShapeUtils.triangulateShape(pts,[]); }catch(e){ tri=[]; }
+    const g=150+Math.floor(r*60), rc=[g,g-4,g-12], base=roof.p.length/3;
+    for(let j=0;j<n;j++) vtx(roof,xs[j],h,zs[j],0,1,0,.01,.01,rc);
+    for(const f of tri){ const [i0,i1,i2]=f; const cy=(zs[i1]-zs[i0])*(xs[i2]-xs[i0])-(xs[i1]-xs[i0])*(zs[i2]-zs[i0]); if(cy>0) roof.i.push(base+i0,base+i1,base+i2); else roof.i.push(base+i0,base+i2,base+i1); }
+  }
+  const grp=new T.Group();
+  for(const m in per){ const g=finishGeo(per[m],true); if(g){ const me=new T.Mesh(g,MATS[m]); me.castShadow=me.receiveShadow=true; grp.add(me); } }
+  const rg=finishGeo(roof,true); if(rg){ const me=new T.Mesh(rg,ROOF); me.castShadow=me.receiveShadow=true; grp.add(me); }
+  scene.add(grp); return grp;
+}
+// ---------- tile-wide meshes: ground, parks, water, roads, canals, rails
+const RY=[.045,.043,.041,.039,.037,.033,.031,.029,.027,.025,.023];
+function ribbon(G,xs,zs,w,y,col,uvw){ const n=xs.length; if(n<2) return;
+  for(let j=0;j<n;j++){ const a=Math.max(0,j-1), b=Math.min(n-1,j+1); let dx=xs[b]-xs[a], dz=zs[b]-zs[a]; const L=Math.hypot(dx,dz)||1; dx/=L; dz/=L;
+    const px=-dz*w/2, pz=dx*w/2, ys=Array.isArray(y)?y[j]:y;
+    vtx(G,xs[j]+px,ys,zs[j]+pz,0,1,0,uvw?(xs[j]+px)/8:0,uvw?(zs[j]+pz)/8:0,col); vtx(G,xs[j]-px,ys,zs[j]-pz,0,1,0,uvw?(xs[j]-px)/8:1,uvw?(zs[j]-pz)/8:0,col);
+    if(j){ const q=G.p.length/3-4; G.i.push(q,q+2,q+1,q+1,q+2,q+3); } } }
+function polyMesh(V,I,ox,oz,y,mat,uvs){ const G=Geo(); for(let j=0;j<V.length;j+=2){ const x=ox+V[j]/10, z=oz+V[j+1]/10; vtx(G,x,y,z,0,1,0,x/uvs,z/uvs,null); }
+  for(let j=0;j<I.length;j+=3) G.i.push(I[j],I[j+2],I[j+1]); const g=finishGeo(G,false); if(!g) return null; const m=new T.Mesh(g,mat); m.receiveShadow=true; return m; }
+function lines(L,ox,oz,fn){ if(!L) return; let o=0; for(let r=0;r<L.n.length;r++){ const n=L.n[r], xs=[], zs=[]; for(let j=0;j<n;j++){ xs.push(ox+L.p[(o+j)*2]/10); zs.push(oz+L.p[(o+j)*2+1]/10); } o+=n; fn(r,xs,zs); } }
+function buildBase(t){
+  const J=t.J, ox=t.ox, oz=t.oz, grp=new T.Group();
+  const gq=new T.PlaneGeometry(TILE,TILE,1,1); gq.rotateX(-Math.PI/2); gq.translate(ox+TILE/2,0,oz+TILE/2); const uv=gq.attributes.uv, gp=gq.attributes.position;
+  for(let j=0;j<gp.count;j++) uv.setXY(j,gp.getX(j)/9,gp.getZ(j)/9);
+  const gm=new T.Mesh(gq,MATS.ground); gm.receiveShadow=true; grp.add(gm);
+  const LM=['grass','grass','forest','field','grass','sand','road','road'];
+  if(J.la) for(const k in J.la){ const m=polyMesh(J.la[k].v,J.la[k].i,ox,oz,.012,MATS[LM[k]]||MATS.grass,6); if(m) grp.add(m); }
+  if(J.wa){ const m=polyMesh(J.wa.v,J.wa.i,ox,oz,.02,MATS.water,20); if(m) grp.add(m); }
+  const WG=Geo(); lines(J.wl,ox,oz,(r,xs,zs)=>ribbon(WG,xs,zs,Math.max(1.5,J.wl.w[r]/10),.018,null,true)); const wg=finishGeo(WG,false); if(wg) grp.add(new T.Mesh(wg,MATS.water));
+  const RG=Geo(), MG=Geo(); t.roads=[];
+  lines(J.r,ox,oz,(r,xs,zs)=>{ const k=J.r.k[r], w=J.r.w[r]/10, fl=J.r.f[r]; ribbon(RG,xs,zs,w,RY[k]||.03,null,true);
+    if(k<=4&&w>=7&&!(fl&1)) ribbon(MG,xs,zs,.16,(RY[k]||.03)+.004,null,false);
+    t.roads.push({xs,zs,k,w,fl,id:J.r.id[r],nm:J.r.nm[r]}); });
+  const rg=finishGeo(RG,false); if(rg){ const m=new T.Mesh(rg,MATS.road); m.receiveShadow=true; grp.add(m); }
+  const mg=finishGeo(MG,false); if(mg){ const m=new T.Mesh(mg,MARK); m.material.opacity=.55; grp.add(m); }
+  // rails: ballast + sleepers colour; MRT on a viaduct
+  const LG=Geo(), VG=Geo();
+  lines(J.rl,ox,oz,(r,xs,zs)=>{ const elev=J.rl.k[r]===1&&(J.rl.f[r]&2); if(elev){ ribbon(VG,xs,zs,8.6,11.2,[205,200,190],false); ribbon(VG,xs,zs,6.5,11.35,[95,92,88],false);
+      for(let j=1;j<xs.length;j++){ const L=Math.hypot(xs[j]-xs[j-1],zs[j]-zs[j-1]); for(let s=0;s<L;s+=32){ const f=s/L, x=xs[j-1]+(xs[j]-xs[j-1])*f, z=zs[j-1]+(zs[j]-zs[j-1])*f; pillar(VG,x,z,11.1); } } }
+    else { ribbon(LG,xs,zs,3.4,.05,[110,100,88],false); ribbon(LG,xs,zs,1.6,.07,[60,56,52],false); } });
+  for(const G of [LG,VG]){ const g=finishGeo(G,true); if(g){ const m=new T.Mesh(g,RAIL); m.castShadow=G===VG; m.receiveShadow=true; grp.add(m); } }
+  scene.add(grp); t.base=grp;
+}
+function pillar(G,x,z,h){ const s=.7, c=[196,192,184]; for(const [nx,nz] of [[1,0],[-1,0],[0,1],[0,-1]]){ const px=x+nx*s, pz=z+nz*s, tx=-nz*s, tz=nx*s;
+  const a=vtx(G,px-tx,0,pz-tz,nx,0,nz,0,0,c), b=vtx(G,px+tx,0,pz+tz,nx,0,nz,0,0,c), cc=vtx(G,px+tx,h,pz+tz,nx,0,nz,0,0,c), d=vtx(G,px-tx,h,pz-tz,nx,0,nz,0,0,c); G.i.push(a,cc,b,a,d,cc); } }
+// ---------- collision: 1 m raster per tile (1 = building, 2 = water)
+function raster(t){
+  const g=new Uint8Array(TILE*TILE), J=t.J;
+  const fill=(xs,zs,val,only)=>{ const n=xs.length; let z0=1e9,z1=-1e9; for(const z of zs){ z0=Math.min(z0,z); z1=Math.max(z1,z); }
+    for(let zi=Math.max(0,Math.ceil(z0)); zi<=Math.min(TILE-1,Math.floor(z1)); zi++){ const zc=zi+.5, X=[];
+      for(let j=0;j<n;j++){ const j2=(j+1)%n, a=zs[j], b=zs[j2]; if((a<=zc&&b>zc)||(b<=zc&&a>zc)) X.push(xs[j]+(zc-a)/(b-a)*(xs[j2]-xs[j])); }
+      X.sort((p,q)=>p-q); for(let k=0;k+1<X.length;k+=2){ for(let xi=Math.max(0,Math.ceil(X[k]-.5)); xi<=Math.min(TILE-1,Math.floor(X[k+1]-.5)); xi++){ const c=zi*TILE+xi; if(only==null||g[c]===only) g[c]=val; } } } };
+  if(J.wa){ const V=J.wa.v, I=J.wa.i; for(let j=0;j<I.length;j+=3){ const xs=[],zs=[]; for(const q of [I[j],I[j+1],I[j+2]]){ xs.push(V[q*2]/10); zs.push(V[q*2+1]/10); } fill(xs,zs,2); } }
+  if(J.wl){ let o=0; for(let r=0;r<J.wl.n.length;r++){ const n=J.wl.n[r], w=J.wl.w[r]/20; if(w>=2) for(let j=0;j+1<n;j++){ const ax=J.wl.p[(o+j)*2]/10, az=J.wl.p[(o+j)*2+1]/10, bx=J.wl.p[(o+j+1)*2]/10, bz=J.wl.p[(o+j+1)*2+1]/10, L=Math.hypot(bx-ax,bz-az)||1, px=-(bz-az)/L*w, pz=(bx-ax)/L*w;
+      fill([ax+px,bx+px,bx-px,ax-px],[az+pz,bz+pz,bz-pz,az-pz],2); } o+=n; } }
+  if(J.b){ const B=J.b; for(let id=0;id<B.n.length;id++){ const n=B.n[id], o=B.o[id], xs=[], zs=[]; if(B.m[id]>25) continue; for(let j=0;j<n;j++){ xs.push(B.p[(o+j)*2]/10); zs.push(B.p[(o+j)*2+1]/10); } fill(xs,zs,1); } }
+  if(J.r){ let o=0; for(let r=0;r<J.r.n.length;r++){ const n=J.r.n[r], w=J.r.w[r]/20+.6; for(let j=0;j+1<n;j++){ const ax=J.r.p[(o+j)*2]/10, az=J.r.p[(o+j)*2+1]/10, bx=J.r.p[(o+j+1)*2]/10, bz=J.r.p[(o+j+1)*2+1]/10, L=Math.hypot(bx-ax,bz-az)||1, px=-(bz-az)/L*w, pz=(bx-ax)/L*w;
+      fill([ax+px,bx+px,bx-px,ax-px],[az+pz,bz+pz,bz-pz,az-pz],0,2); } o+=n; } }   // roads and bridges cross water
+  t.grid=g;
+}
+// ---------- minimap image per tile (roads + water), 200 px per km
+function miniImg(t){ const c=document.createElement('canvas'); c.width=c.height=200; const g=c.getContext('2d'), s=.2, J=t.J;
+  g.fillStyle='#3a3f45'; g.fillRect(0,0,200,200);
+  const tri=(V,I,col)=>{ g.fillStyle=col; g.beginPath(); for(let j=0;j<I.length;j+=3){ for(let k=0;k<3;k++){ const q=I[j+k]; const x=V[q*2]/10*s, z=V[q*2+1]/10*s; k?g.lineTo(x,z):g.moveTo(x,z); } g.closePath(); } g.fill(); };
+  if(J.la) for(const k in J.la) tri(J.la[k].v,J.la[k].i,k<3?'#3f5a36':'#4a5238');
+  if(J.wa) tri(J.wa.v,J.wa.i,'#2f6f9a');
+  g.lineCap='round';
+  if(J.b){ g.fillStyle='#585d63'; const B=J.b; g.beginPath(); for(let id=0;id<B.n.length;id++){ const n=B.n[id], o=B.o[id]; for(let j=0;j<n;j++){ const x=B.p[(o+j)*2]/10*s, z=B.p[(o+j)*2+1]/10*s; j?g.lineTo(x,z):g.moveTo(x,z); } g.closePath(); } g.fill(); }
+  if(J.r){ const W=[3.4,3,2.6,2.2,1.8,1.3,1.1,.9,.7,.6,.5], C=['#ffb74d','#ffcc80','#fff3c4','#f5f5f5','#e0e0e0','#cfcfcf','#c4c4c4','#bdbdbd','#a8a8a8','#9e9e9e','#8d8d8d'];
+    for(let pass=10;pass>=0;pass--){ let o=0; g.strokeStyle=C[pass]; g.lineWidth=W[pass]; g.beginPath(); for(let r=0;r<J.r.n.length;r++){ const n=J.r.n[r]; if(J.r.k[r]===pass){ for(let j=0;j<n;j++){ const x=J.r.p[(o+j)*2]/10*s, z=J.r.p[(o+j)*2+1]/10*s; j?g.lineTo(x,z):g.moveTo(x,z); } } o+=n; } g.stroke(); } }
+  return c; }
+// ---------- streaming
+async function loadTile(tx,tz){
+  const k=key(tx,tz); if(RM.tiles.has(k)) return; const t={tx,tz,ox:tx*TILE,oz:tz*TILE,J:null,blk:{},meshes:{},base:null,grid:null,state:'load'}; RM.tiles.set(k,t);
+  if(!RM.have.has(k)){ t.state='empty'; return; }
+  try{ t.J=await getTile(tx,tz); }catch(e){ t.state='fail'; RM.err=String(e.message||e); return; }
+  const B=t.J.b; if(B){ B.o=new Uint32Array(B.n.length); let o=0; for(let id=0;id<B.n.length;id++){ B.o[id]=o; o+=B.n[id]; }
+    for(let id=0;id<B.n.length;id++){ const o2=B.o[id]; const bx=Math.min(NSUB-1,Math.max(0,Math.floor(B.p[o2*2]/10/SUB))), bz=Math.min(NSUB-1,Math.max(0,Math.floor(B.p[o2*2+1]/10/SUB))); (t.blk[bz*NSUB+bx]=t.blk[bz*NSUB+bx]||[]).push(id); } }
+  raster(t); buildBase(t); RM.mini.set(k,miniImg(t)); indexRoads(t); t.state='ok';
+}
+function dropTile(k){ const t=RM.tiles.get(k); if(!t) return; for(const bi in t.meshes) disposeGrp(t.meshes[bi]); if(t.base) disposeGrp(t.base); RM.tiles.delete(k); RM.mini.delete(k);
+  RM.pieces=RM.pieces.filter(p=>p.t!==t); rebuildEnds(); }
+function disposeGrp(g){ if(!g) return; scene.remove(g); g.traverse(o=>{ if(o.geometry) o.geometry.dispose(); }); }
+let streaming=false;
+async function stream(force){
+  if(streaming) return; streaming=true;
+  try{ const px=player.inVeh?player.inVeh.x:player.x, pz=player.inVeh?player.inVeh.z:player.z, cx=tOf(px), cz=tOf(pz), R=1;
+    const want=[]; for(let a=-R;a<=R;a++) for(let b=-R;b<=R;b++) want.push([cx+a,cz+b]);
+    want.sort((p,q)=>Math.hypot(p[0]*TILE+500-px,p[1]*TILE+500-pz)-Math.hypot(q[0]*TILE+500-px,q[1]*TILE+500-pz));
+    for(const [a,b] of want) if(!RM.tiles.has(key(a,b))){ await loadTile(a,b); if(!force) break; }
+    for(const k of [...RM.tiles.keys()]){ const t=RM.tiles.get(k); if(Math.abs(t.tx-cx)>R+1||Math.abs(t.tz-cz)>R+1) dropTile(k); }
+    // building blocks by distance (a few per call so the frame rate stays smooth)
+    let built=0; const todo=[];
+    for(const t of RM.tiles.values()){ if(t.state!=='ok') continue;
+      for(const bi in t.blk){ const bx=t.ox+(bi%NSUB+.5)*SUB, bz=t.oz+(Math.floor(bi/NSUB)+.5)*SUB, d=Math.hypot(bx-px,bz-pz);
+        if(d<RAD+SUB*.7&&!t.meshes[bi]) todo.push([d,t,bi]); else if(d>KEEP+SUB*.7&&t.meshes[bi]){ disposeGrp(t.meshes[bi]); delete t.meshes[bi]; } } }
+    todo.sort((p,q)=>p[0]-q[0]); for(const [,t,bi] of todo){ t.meshes[bi]=buildBlock(t,bi)||new T.Group(); if(++built>=(force?99:2)) break; }
+  }finally{ streaming=false; }
+}
+// ---------- collision + zone overrides
+function tileAt(x,z){ return RM.tiles.get(key(tOf(x),tOf(z))); }
+function cellVal(x,z){ const t=tileAt(x,z); if(!t||!t.grid) return 0; const xi=Math.floor(x-t.ox), zi=Math.floor(z-t.oz); return t.grid[zi*TILE+xi]; }
+function nearPlace(x,z){ let best=null, bd=1e18; for(const p of RM.places){ if(p[2]<2) continue; const d=((p[3]-x)**2+(p[4]-z)**2)*(1+p[2]*.35); if(d<bd){ bd=d; best=p; } } return best; }
+// ---------- road graph + simple traffic that drives on the left, like Dhaka
+function indexRoads(t){ for(const r of t.roads){ if(r.k>8) continue; const L=[0]; for(let j=1;j<r.xs.length;j++) L.push(L[j-1]+Math.hypot(r.xs[j]-r.xs[j-1],r.zs[j]-r.zs[j-1])); r.L=L; r.len=L[L.length-1]; r.t=t; if(r.len>4) RM.pieces.push(r); } rebuildEnds(); }
+const ek=(x,z)=>Math.round(x*2)+'|'+Math.round(z*2);
+function rebuildEnds(){ RM.ends.clear(); for(const r of RM.pieces){ const n=r.xs.length-1; for(const [e,x,z] of [[0,r.xs[0],r.zs[0]],[1,r.xs[n],r.zs[n]]]){ const k=ek(x,z); (RM.ends.get(k)||RM.ends.set(k,[]).get(k)).push([r,e]); } } }
+function at(r,s){ const L=r.L; let j=1; while(j<L.length-1&&L[j]<s) j++; const f=(s-L[j-1])/Math.max(.001,L[j]-L[j-1]); return [r.xs[j-1]+(r.xs[j]-r.xs[j-1])*f,r.zs[j-1]+(r.zs[j]-r.zs[j-1])*f,Math.atan2(r.xs[j]-r.xs[j-1],r.zs[j]-r.zs[j-1])]; }
+const MIX=[['bus','car','microbus','truck','dbus','car'],['bus','car','cng','truck','microbus','bus'],['bus','car','cng','microbus','leguna','bike'],['car','cng','bus','microbus','bike','leguna'],['cng','car','rickshaw','bike','leguna','car'],['rickshaw','cng','car','bike','rickshaw','cng'],['rickshaw','rickshaw','cng','bike','car','rickshaw'],['rickshaw','bike'],['rickshaw','cng','car','bike']];
+function spawnTraffic(px,pz){ const cand=RM.pieces.filter(r=>{ const m=Math.floor(r.xs.length/2), d=Math.hypot(r.xs[m]-px,r.zs[m]-pz); return d>70&&d<260&&r.k<=8; }); if(!cand.length) return;
+  const r=pick(cand), dir=(r.fl&1)?1:(Math.random()<.5?1:-1), s=rand(0,r.len), type=pick(MIX[Math.min(8,r.k)]);
+  const [x,z,h]=at(r,s); const v=makeVehicle(type,x,z,dir>0?h:h+Math.PI); v.ai=true; v.rmT=1;
+  RM.traffic.push({v,r,s,dir,lane:(r.fl&1)?rand(-.2,.25)*r.w:r.w*rand(.18,.3),sp:0}); }
+function trafficTick(dt){
+  const px=player.inVeh?player.inVeh.x:player.x, pz=player.inVeh?player.inVeh.z:player.z, N=IS_TOUCH?14:30;
+  RM.trafT-=dt; if(RM.trafT<=0&&RM.traffic.length<N){ RM.trafT=.25; spawnTraffic(px,pz); }
+  for(let i=RM.traffic.length-1;i>=0;i--){ const a=RM.traffic[i], v=a.v;
+    if(v===player.inVeh||!v.ai||v.dead){ v.rmT=0; RM.traffic.splice(i,1); continue; }
+    if(Math.hypot(v.x-px,v.z-pz)>340||!RM.pieces.includes(a.r)){ removeVehicle(v); RM.traffic.splice(i,1); continue; }
+    const max=({bus:9,dbus:8,truck:8,rickshaw:4,bike:11,car:12,cng:9,microbus:11,leguna:8,minibus:9})[v.type]||9;
+    let want=max*(a.r.k<=2?1.2:a.r.k>=6?.7:1)*(1-water.level*.6), fx=Math.sin(v.h), fz=Math.cos(v.h);
+    const gap=(o)=>{ const dx=o.x-v.x, dz=o.z-v.z, ah=dx*fx+dz*fz, sd=Math.abs(-dx*fz+dz*fx); return ah>0&&sd<2.2?ah:1e9; };
+    let g=gap(player.inVeh||player); for(const b of RM.traffic) if(b!==a) g=Math.min(g,gap(b.v)); for(const p of police) g=Math.min(g,gap(p));
+    if(g<14) want=Math.min(want,Math.max(0,(g-5)*1.1));
+    a.sp+=(want-a.sp)*Math.min(1,dt*(want<a.sp?3:.8)); a.s+=a.dir*a.sp*dt;
+    if(a.s<0||a.s>a.r.len){ const endX=a.s<0?a.r.xs[0]:a.r.xs[a.r.xs.length-1], endZ=a.s<0?a.r.zs[0]:a.r.zs[a.r.zs.length-1];
+      const opts=(RM.ends.get(ek(endX,endZ))||[]).filter(([r,e])=>r!==a.r&&r.k<=8&&!((r.fl&1)&&e===1));
+      if(opts.length){ const [r,e]=pick(opts); a.r=r; a.dir=e===0?1:-1; a.s=e===0?0:r.len; a.lane=(r.fl&1)?a.lane*.3:r.w*rand(.18,.3); }
+      else { a.dir=-a.dir; a.s=Math.max(0,Math.min(a.r.len,a.s)); } }
+    const [x,z,h]=at(a.r,a.s), hh=a.dir>0?h:h+Math.PI, lx=Math.cos(hh), lz=-Math.sin(hh);
+    const tx=x-lx*a.lane, tz=z-lz*a.lane;                // keep left
+    v.h=lerpAngle(v.h,hh,Math.min(1,dt*6)); v.yawRate=0; v.accel=0; v.x+=(tx-v.x)*Math.min(1,dt*5); v.z+=(tz-v.z)*Math.min(1,dt*5); v.spd=a.sp;
+    bodyMotion(v,dt); v.mesh.visible=true; }
+}
+// ---------- minimap (north-up tiles, rotated like the original)
+function drawMiniReal(){
+  const dpr=Math.min(2,devicePixelRatio||1), W=mini.width=mini.clientWidth*dpr, H=mini.height=mini.clientHeight*dpr; const sc=W/300;
+  const cx=player.inVeh?player.inVeh.x:player.x, cz=player.inVeh?player.inVeh.z:player.z;
+  mg.fillStyle='#2b3138'; mg.fillRect(0,0,W,H); mg.save(); mg.translate(W/2,H*.62); mg.rotate(Math.PI+camYaw); mg.scale(sc,sc); mg.translate(-cx,-cz);
+  for(const [k,img] of RM.mini){ const t=RM.tiles.get(k); if(t) mg.drawImage(img,t.ox,t.oz,TILE,TILE); }
+  for(const a of RM.traffic){ mg.fillStyle='#9fd0ff'; mg.fillRect(a.v.x-1.5,a.v.z-1.5,3,3); }
+  mg.restore(); mg.fillStyle='#ffd23c'; mg.beginPath(); mg.moveTo(W/2,H*.62-9*dpr); mg.lineTo(W/2-6*dpr,H*.62+6*dpr); mg.lineTo(W/2+6*dpr,H*.62+6*dpr); mg.closePath(); mg.fill();
+  mg.fillStyle='rgba(255,255,255,.75)'; mg.font=`${9*dpr}px sans-serif`; mg.fillText('© OpenStreetMap',4*dpr,H-5*dpr);
+}
+// ---------- start free roam on the real map
+function nearestRoadPoint(x,z,maxK){ let best=null,bd=1e18; for(const r of RM.pieces){ if(r.k>maxK) continue; for(let j=0;j<r.xs.length;j++){ const d=(r.xs[j]-x)**2+(r.zs[j]-z)**2; if(d<bd){ bd=d; best=[r,j]; } } } return best; }
+function start(){
+  resetRunState(); useHero(0); const H=hero();
+  const rp=nearestRoadPoint(RM.spawn.x,RM.spawn.z,4); let x=RM.spawn.x, z=RM.spawn.z, h=0;
+  if(rp){ const [r,j]=rp, j2=Math.min(r.xs.length-1,j+1), j1=j2-1; h=Math.atan2(r.xs[j2]-r.xs[j1],r.zs[j2]-r.zs[j1]); const lx=Math.cos(h), lz=-Math.sin(h); x=r.xs[j]-lx*(r.w/2+2.2); z=r.zs[j]-lz*(r.w/2+2.2); }
+  for(let t=0;t<60&&!walkable(x,z);t++){ x+=rand(-3,3); z+=rand(-3,3); }
+  Object.assign(player,{hp:H.maxHp,fall:0,punchT:0,amp:0,y:.15,inVeh:null,x,z,h});
+  HEROES.forEach((Q,i)=>{ Object.assign(Q.st,{x:x+i*1.2,z,h}); const v=Q.st.ownVeh; if(v){ const lx=Math.cos(h), lz=-Math.sin(h); Object.assign(v,{x:x+lx*(2.6+i*0)+Math.sin(h)*(i*6),z:z+lz*2.6+Math.cos(h)*(i*6),h,spd:0,y:0,fixed:true,ai:false}); } });
+  state.freeRoam=true; state.step=MISSIONS.length; weatherCleared=true; state.money=H.money+2000; state.clock=10.5*3600;
+  rainLevel=rainTarget=0; cloudLevel=cloudTarget=.35; water.level=water.target=0;
+  state.checkpoint={x,z}; state.runLive=true; camYaw=h; updateCamera(0,true);
+  enterGame(); const P=nearPlace(x,z);
+  toast(`🗺️ আসল ঢাকা (বেটা) — ${P?P[0]+' থেকে শুরু। ':''}OpenStreetMap-এর আসল রাস্তা আর বিল্ডিং। মিশন আসছে পরের আপডেটে।`,6);
+}
+// ---------- hooks used by the game
+async function boot(){
+  makeMats();
+  try{ const r=await fetch('map/index.json'); if(!r.ok) throw new Error('index '+r.status); RM.idx=await r.json(); }catch(e){ RM.err='ম্যাপ ফাইল পাওয়া যায়নি (ইন্টারনেট লাগবে)'; RM.on=false; return false; }
+  RM.places=RM.idx.places||[]; for(const [a,b] of RM.idx.tiles) RM.have.add(key(a,b));
+  if(DECKS) DECKS.length=0;
+  // the real map replaces the grid city's collision, ground and names
+  walkable=(x,z)=>cellVal(x,z)===0; onRoad=()=>true; roadAt=()=>true;
+  zoneAt=(x,z)=>{ const p=nearPlace(x,z); return p?p[0]:'ঢাকা'; }; zoneKindAt=()=>'mirpur';
+  drawMini=drawMiniReal; toggleMap=()=>toast('🗺️ আসল ঢাকার বড় ম্যাপ আসছে পরের আপডেটে — আপাতত ছোট ম্যাপ দেখো',3);
+  continueGame=start; newGame=async()=>start(); playGig=async()=>start();
+  captureRun=()=>SAVE.run;            // the classic story's saved progress stays untouched while exploring the real map
+  player.x=RM.spawn.x; player.z=RM.spawn.z; await stream(true); RM.ok=true; return true;
+}
+function thinFog(){ const cy=camera.position.y; scene.fog.density*=1-.55*Math.min(1,Math.max(0,(cy-20)/140)); }   // haze thins when flying high
+function frame(dt){
+  if(beam) beam.visible=ring.visible=arrow.visible=false;
+  updatePlayer(dt); trafficTick(dt);
+  for(const v of vehicles) if(!v.rmT) bodyMotion(v,dt);
+  syncPeds(); syncPlayer(); syncWeapons(dt);
+  if(state.failT>0){ state.failT-=dt; if(state.failT<=0) respawn(); }
+  water.level+=clamp(water.target-water.level,-dt*.02,dt*.01); waterMesh.visible=water.level>.008; waterMesh.position.set(player.x,water.level,player.z); waterMat.opacity=clamp(.25+water.level*1.25,0,.93);
+  if(window._groundMat) window._groundMat.roughness=.62-rainLevel*.38;
+  updateRain(dt); updateSky(dt); thinFog(); fxTick(dt);
+  RM.streamT-=dt; if(RM.streamT<=0){ RM.streamT=.25; stream(false); }
+  if(AU.ctx) AU.rainG.gain.value=.04+rainLevel*.22;
+  updateCamera(dt,false); miniT-=dt; if(miniT<=0){ miniT=1/15; drawMini(); } updateHUD(dt); drawFrame();
+}
+function menu(dt){
+  trafficTick(dt); updateRain(dt); updateSky(dt); thinFog(); RM.streamT-=dt; if(RM.streamT<=0){ RM.streamT=.4; stream(false); }
+  R_menuA+=dt*.03; const x=player.x, z=player.z; camera.position.set(x+Math.sin(R_menuA)*120,70,z+Math.cos(R_menuA)*120); camera.lookAt(x-Math.sin(R_menuA)*40,5,z-Math.cos(R_menuA)*40); drawFrame();
+}
+let R_menuA=0;
+// home-screen switch between the classic grid city and the real map
+function addSwitch(){ const c=$('contBtn'); if(!c||$('rmSwitch')) return; const b=document.createElement('button'); b.id='rmSwitch'; b.className='btn ghost'; b.style.marginTop='8px';
+  b.textContent=on?'⬅ ক্লাসিক ঢাকায় ফিরে যাও':'🗺️ আসল ঢাকা (বেটা) — OpenStreetMap'; b.onclick=()=>{ try{ persist(); }catch(e){} location.search=on?'':'?map=real'; };
+  c.insertAdjacentElement('afterend',b); }
+return {get on(){ return RM.on; },boot,frame,menu,start,addSwitch,RM};
+})();
+
 // ================= boot (staged, with real progress)
 function ldProgress(p,t){ $('ldBar').style.width=Math.round(p*100)+'%'; if(t) $('ldTxt').textContent=t; }
 const LD_TIPS=['💡 পানির নিচে ঘূর্ণি, বুদবুদ বা লাল পতাকা মানে — ওখানে খোলা ম্যানহোল।','💡 সিএনজি পানিতে বন্ধ হলে রিকশা নাও — রিকশা ডোবে না।','💡 ওয়ান্টেড হলে গলিতে ঢুকে সার্জেন্টদের চোখের আড়ালে থাকো।','💡 মিতু সবচেয়ে দ্রুত দৌড়ায়, জামাল চাচার ঘুষিতে দ্বিগুণ জোর।','💡 প্রতিদিন নতুন দৈনিক চ্যালেঞ্জ — শেষ করলে XP আর কয়েন।','💡 প্রতি মিশনে ৩ তারা: শেষ করা, না পড়া, দ্রুত পৌঁছানো।'];
@@ -4347,18 +5087,19 @@ const LD_TIPS=['💡 পানির নিচে ঘূর্ণি, বুদ�
     try{ await Promise.race([document.fonts.load('700 48px "Hind Siliguri"','বাংলা'),new Promise(r=>setTimeout(r,3000))]); }catch(e){}
     loadSave(); applyBody(); applyTouchLayout(); $('fps').style.display=settings.fps?'block':'none'; if(!settings.radio) $('radio').style.display='none';
     await step(.06,'গ্রাফিক্স তৈরি হচ্ছে…'); applyQuality(); buildAtlas(); buildVehicleAtlas();
-    await step(.18,'বৃহত্তর ঢাকা বানানো হচ্ছে — সাভার থেকে নরসিংদী…'); buildWorld();
-    await step(.62,'ম্যানহোলের ঢাকনা চুরি হচ্ছে… 😅'); buildInfra(); buildManholes(); buildMarkers();
-    await step(.7,'তিন নায়ক ঘুম থেকে উঠছে…'); buildPlayer(); HEROES.forEach(H=>{ if(SAVE.outfits[H.id].cur) applyOutfit(H); }); buildAircraft(); buildBaseMap(); buildWeapons(); buildFX();
-    await step(.84,'মানুষ আর গাড়ি রাস্তায় নামছে…'); buildPeds(IS_TOUCH?34:60,IS_TOUCH?10:18); for(let i=0;i<(IS_TOUCH?30:55);i++) spawnAI(null,25,280); spawnDeckCars();
+    await step(.18,RMAP.on?'আসল ঢাকার ম্যাপ নামানো হচ্ছে (OpenStreetMap)…':'বৃহত্তর ঢাকা বানানো হচ্ছে — সাভার থেকে নরসিংদী…');
+    if(RMAP.on){ if(!await RMAP.boot()){ buildWorld(); setTimeout(()=>toast('⚠️ আসল ঢাকার ম্যাপ লোড হয়নি — ক্লাসিক ম্যাপ চালু হলো',5),1500); } } else buildWorld();
+    await step(.62,'ম্যানহোলের ঢাকনা চুরি হচ্ছে… 😅'); if(!RMAP.on){ buildInfra(); buildManholes(); } buildMarkers();
+    await step(.7,'তিন নায়ক ঘুম থেকে উঠছে…'); buildPlayer(); HEROES.forEach(H=>{ if(SAVE.outfits[H.id].cur) applyOutfit(H); }); if(!RMAP.on){ buildAircraft(); buildBaseMap(); } buildWeapons(); buildFX(); realInit();
+    await step(.84,'মানুষ আর গাড়ি রাস্তায় নামছে…'); if(!RMAP.on){ buildPeds(IS_TOUCH?34:60,IS_TOUCH?10:18); for(let i=0;i<(IS_TOUCH?30:55);i++) spawnAI(null,25,280); spawnDeckCars(); }
     await step(.96,'শেষ ছোঁয়া…'); camYaw=player.h+.5; rainLevel=rainTarget=.45; cloudLevel=cloudTarget=.75;
-    syncPeds(); syncPlayer(); updateCamera(0,true); updateSky(.016); renderer.render(scene,camera);
+    syncPeds(); syncPlayer(); updateCamera(0,true); updateSky(.016); drawFrame();
     ldProgress(1,'তৈরি!'); hudLevel(true);
     requestAnimationFrame(frame); window.__ready=true;
     setTimeout(()=>showHome('dash'),250);
   }catch(e){ showError('লোড করার সময় সমস্যা: '+(e&&e.message||e)); }
 })();
-window.__dbg={get SAVE(){return SAVE},updatePlayer,keys,DECKS,METRO,INFRA,deckAt,cellAt,roadAt,CODE_NAME,hurtPlayer,blocked,bossMelee,curW,buildTank,buildSultan,buildCommando,BOSS,ARENA,bossStart,bossDamage,bossAbort,arenaBlock,KB,kx,toggleFS,settings,beginStory,restoreRun,completeStep,win,showDefeat,fail,toMenu,persist,continueGame,newGame,togglePause,openSettings,closeSettings,goPage,showTutorial,tutEnd,applyOutfit,HEROES,MUS,AU,PERF,DF,get heroIdx(){return heroIdx},jobs,RING_SEGS,segV,segH,HELI_X,HELI_Z,state,player,vehicles,peds,water,startStep,tryEnterExit,manholes,punch,snatch,camera,THREE,scene,makeVehicle,get heat(){return heat},set heat(v){heat=v},syncPeds,syncPlayer,renderer};
+window.__dbg={get SAVE(){return SAVE},weather(r,c,w,clock){ if(r!=null) rainLevel=rainTarget=r; if(c!=null) cloudLevel=cloudTarget=c; if(w!=null) water.level=water.target=w; if(clock!=null) state.clock=clock; },get rainLevel(){return rainLevel},camera,renderer,scene,player,vehicles,updatePlayer,keys,DECKS,METRO,INFRA,deckAt,cellAt,roadAt,CODE_NAME,hurtPlayer,blocked,bossMelee,curW,buildTank,buildSultan,buildCommando,BOSS,ARENA,bossStart,bossDamage,bossAbort,arenaBlock,KB,kx,toggleFS,settings,beginStory,restoreRun,completeStep,win,showDefeat,fail,toMenu,persist,continueGame,newGame,togglePause,openSettings,closeSettings,goPage,showTutorial,tutEnd,applyOutfit,HEROES,MUS,AU,PERF,DF,get heroIdx(){return heroIdx},jobs,RING_SEGS,segV,segH,HELI_X,HELI_Z,state,player,vehicles,peds,water,startStep,tryEnterExit,manholes,punch,snatch,camera,THREE,scene,makeVehicle,get heat(){return heat},set heat(v){heat=v},syncPeds,syncPlayer,renderer};
 </script>
 </body>
 </html>
