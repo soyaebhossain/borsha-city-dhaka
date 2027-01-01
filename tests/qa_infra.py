@@ -9,7 +9,7 @@ async def main():
         pg=await b.new_page(viewport={'width':1280,'height':720}); errs=[]
         pg.on('pageerror',lambda e: errs.append('PAGEERR '+str(e)))
         pg.on('console',lambda m: errs.append(m.type+': '+m.text) if m.type=='error' else None)
-        await pg.goto('http://localhost:8765/index.html'); await pg.wait_for_function('window.__ready===true',timeout=200000); await asyncio.sleep(1)
+        await pg.goto('http://localhost:8765/index.html?map=classic'); await pg.wait_for_function('window.__ready===true',timeout=200000); await asyncio.sleep(1)
         ev=pg.evaluate
         await pg.wait_for_function("!!document.getElementById('contBtn')",timeout=30000)
         await ev("__dbg.SAVE.profile.tut=true; document.getElementById('contBtn').click()"); await asyncio.sleep(3)

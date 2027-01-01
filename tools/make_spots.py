@@ -131,6 +131,9 @@ S = [
       desc='সাদা-কালো ডোরাকাটা ফুটপাতের কিনারা, সবুজ বিভাজক, সারি সারি গাছ', look=[0, .6, 0, 10.5],
       cam=dict(t='street', y=1.7), kits=[['avenue', dict(r=200, kerb=1)], ['lamps', dict(r=200, col='#f4efe2')]]),
 ]
+# photos with a visible watermark of another site stay out of the game (only the owner's or licensed photos are shown)
+WATERMARKED = {1, 21, 85}
+for s in S: s['pics'] = [n for n in s['photos'] if n not in WATERMARKED]
 json.dump(dict(v=1, note='ছবির জায়গা — each reference photo scene at its real place. Edit x/z/photos/look/kits freely.', spots=S),
           open(OUT, 'w'), ensure_ascii=False, indent=1)
 print(len(S), 'spots; bridges', len(madhu), madhu_w, mid_w, ram_w, fdc_w, 'lake shore', gl_shore)

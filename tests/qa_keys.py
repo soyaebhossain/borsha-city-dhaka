@@ -11,7 +11,7 @@ async def main():
         pg.on('console', lambda m: errs.append(m.type+': '+m.text) if m.type=='error' else None)
         pg.on('requestfailed', lambda r: errs.append('REQFAIL '+r.url[:100]))
         pg.on('response', lambda r: errs.append('HTTP%d %s'%(r.status,r.url[:100])) if r.status>=400 else None)
-        await pg.goto('http://localhost:8765/index.html')
+        await pg.goto('http://localhost:8765/index.html?map=classic')
         await pg.wait_for_function('window.__ready===true', timeout=300000)
         await pg.wait_for_selector('#home.on', timeout=20000); await asyncio.sleep(1)
         ev=lambda js: pg.evaluate(js)

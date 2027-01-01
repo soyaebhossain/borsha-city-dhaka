@@ -35,7 +35,7 @@ async def main():
         pg = await ctx.new_page(); errs = []
         pg.on('pageerror', lambda e: errs.append('PAGEERR ' + str(e)))
         pg.on('console', lambda m: errs.append(m.type + ': ' + m.text[:300]) if m.type in ('error', 'warning') and 'fonts' not in m.text else None)
-        await pg.goto(f'http://localhost:{PORT}/index.html')
+        await pg.goto(f'http://localhost:{PORT}/index.html?map=classic')
         await pg.wait_for_function('window.__ready===true', timeout=400000)
         await pg.wait_for_function("document.getElementById('home').classList.contains('on')", timeout=200000)
         await pg.evaluate("__dbg.SAVE.profile.tut=true; document.getElementById('contBtn').click(); 0")

@@ -189,13 +189,21 @@ function floodTick(){ let z=0; const me=pp();
 // ---------- arrival card, reward and the photo-angle camera
 function cardEl(){ if(SP.card) return SP.card; const c=document.createElement('div'); c.id='spotCard';
   c.style.cssText='position:fixed;left:50%;bottom:21%;transform:translateX(-50%);width:min(430px,92vw);background:rgba(12,16,22,.9);color:#fff;border-radius:16px;padding:12px 14px 12px;z-index:70;font-family:"Hind Siliguri",sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.12);display:none';
-  c.innerHTML='<div id="spK" style="font-size:13px;color:#ffd23c;font-weight:700"></div><div id="spN" style="font-size:19px;font-weight:800;line-height:1.25;margin:2px 0"></div><div id="spD" style="font-size:14px;opacity:.88;line-height:1.35"></div><div id="spP" style="font-size:12px;opacity:.6;margin-top:4px"></div>'+
+  c.innerHTML='<div id="spIm" style="position:relative;margin:-12px -14px 9px;border-radius:16px 16px 0 0;overflow:hidden;aspect-ratio:16/9;background:#0b0e12;cursor:pointer"><img id="spI" alt="" style="width:100%;height:100%;object-fit:cover;display:block"><span id="spIC" style="position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.62);padding:2px 9px;border-radius:8px;font-size:12px"></span></div>'+'<div id="spK" style="font-size:13px;color:#ffd23c;font-weight:700"></div><div id="spN" style="font-size:19px;font-weight:800;line-height:1.25;margin:2px 0"></div><div id="spD" style="font-size:14px;opacity:.88;line-height:1.35"></div><div id="spP" style="font-size:12px;opacity:.6;margin-top:4px"></div>'+
     '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn pill" id="spV" style="flex:1">📷 ছবির মতো দেখাও</button><button class="btn ghost" id="spX" style="min-width:52px">✕</button></div>';
   document.body.appendChild(c); c.querySelector('#spV').onclick=e=>{ e.stopPropagation(); const s=SP.list.find(q=>q.id===SP.cardFor); if(s) view(s); };
-  c.querySelector('#spX').onclick=e=>{ e.stopPropagation(); hideCard(); }; return SP.card=c; }
+  c.querySelector('#spX').onclick=e=>{ e.stopPropagation(); hideCard(); };
+  c.querySelector('#spIm').onclick=e=>{ e.stopPropagation(); const s=SP.list.find(q=>q.id===SP.cardFor); if(s&&s.pics&&s.pics.length>1){ SP.pi=(SP.pi+1)%s.pics.length; photoIn(c,s); SP.cardT=Math.max(SP.cardT,10); } };
+  return SP.card=c; }
+function photoIn(c,s){ const P=s.pics||[], box=c.querySelector('#spIm'); if(!P.length){ box.style.display='none'; return; } box.style.display='block'; const n=P[SP.pi%P.length];
+  c.querySelector('#spI').src=`photos/${n}.webp`; c.querySelector('#spIC').textContent=`আসল ছবি #${bn(n)}`+(P.length>1?` · ${bn(SP.pi%P.length+1)}/${bn(P.length)} (ট্যাপ করো)`:''); }
 function showCard(s,first){ const c=cardEl(); c.querySelector('#spK').textContent=`📷 ছবির জায়গা ${bn(SP.seen.size)}/${bn(SP.list.length)} · ${s.area} (ব্লুপ্রিন্ট: ${s.bp})`+(first?' · নতুন! +৳১৫০':'');
-  c.querySelector('#spN').textContent=s.name; c.querySelector('#spD').textContent=s.desc; c.querySelector('#spP').textContent='রেফারেন্স ছবি: '+s.photos.map(n=>'#'+bn(n)).join(', ')+' — দৃশ্যটা খেলার নিজের মডেলে বানানো';
-  c.style.display='block'; SP.cardFor=s.id; SP.cardT=16; }
+  c.querySelector('#spN').textContent=s.name; c.querySelector('#spD').textContent=s.desc; c.querySelector('#spP').textContent='ওপরে আসল ছবি, আর "ছবির মতো দেখাও" চাপলে খেলায় একই দৃশ্য'; SP.pi=0; photoIn(c,s);
+  const wide=innerHeight<520&&innerWidth>innerHeight, im=c.querySelector('#spIm');
+  if(wide){ c.style.width='min(720px,78vw)'; c.style.bottom='8px'; c.style.display='grid'; c.style.gridTemplateColumns='44% 1fr'; c.style.columnGap='12px'; c.style.alignItems='center';
+    im.style.margin='-12px 0 -12px -14px'; im.style.borderRadius='16px 0 0 16px'; im.style.aspectRatio='auto'; im.style.height='100%'; im.style.minHeight='150px'; im.style.gridRow='1 / span 6'; }
+  else { c.style.width='min(430px,92vw)'; c.style.bottom='21%'; c.style.display='block'; im.style.margin='-12px -14px 9px'; im.style.borderRadius='16px 16px 0 0'; im.style.aspectRatio='16/9'; im.style.height=''; im.style.minHeight=''; im.style.gridRow=''; }
+  SP.cardFor=s.id; SP.cardT=16; }
 function hideCard(){ if(SP.card) SP.card.style.display='none'; SP.cardT=0; }
 function camOf(s){ const C=s.cam||{t:'street',y:1.6}; if(C.t==='fixed') return {p:new T.Vector3(...C.p),l:new T.Vector3(...C.l)};
   const A=anchorOf(s)||{x:s.x,z:s.z,h:0,w:7}, fx=Math.sin(A.h), fz=Math.cos(A.h), lx=Math.cos(A.h), lz=-Math.sin(A.h), y=C.y||1.6;
@@ -207,10 +215,14 @@ function view(s){ hideCard(); const L=s.look||[0,.4,0,11];
   rainbowAmt=0; if(typeof rainbow!=='undefined'&&rainbow) rainbow.visible=false;
   const c=camOf(s), dir=c.l.clone().sub(c.p).setY(0).normalize(); SP.view={t:0,dur:11,c,dir,s};
   const hook=cam=>{ const V=SP.view; if(!V){ return; } cam.position.copy(V.c.p).addScaledVector(V.dir,V.t*.35); cam.lookAt(V.c.l); };
-  SP.hook=hook; window.__camHook=hook; big('📷 '+s.name,'রেফারেন্স ছবি '+s.photos.map(n=>'#'+bn(n)).join(', ')+' এর দৃশ্য — '+s.area,4); }
-function endView(){ SP.view=null; if(window.__camHook===SP.hook) window.__camHook=null; }
+  SP.hook=hook; window.__camHook=hook; pip(s); big('📷 '+s.name,'রেফারেন্স ছবি '+s.photos.map(n=>'#'+bn(n)).join(', ')+' এর দৃশ্য — '+s.area,4); }
+function endView(){ SP.view=null; if(window.__camHook===SP.hook) window.__camHook=null; if(SP.pipEl) SP.pipEl.style.display='none'; }
+function pip(s){ const P=s.pics||[]; if(!P.length) return; let e=SP.pipEl; if(!e){ e=SP.pipEl=document.createElement('div');
+    e.style.cssText='position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top));width:min(34vw,300px);border-radius:12px;overflow:hidden;z-index:71;box-shadow:0 6px 24px rgba(0,0,0,.5);border:2px solid rgba(255,255,255,.85);background:#000;display:none;pointer-events:none';
+    e.innerHTML='<img style="width:100%;display:block;aspect-ratio:16/10;object-fit:cover"><div style="position:absolute;left:6px;top:6px;background:rgba(0,0,0,.6);color:#fff;font:700 12px \'Hind Siliguri\',sans-serif;padding:1px 7px;border-radius:7px">আসল ছবি</div>'; document.body.appendChild(e); }
+  e.querySelector('img').src=`photos/${P[0]}.webp`; e.style.display='block'; }
 // ---------- per-frame
-function tick(dt){ if(!SP.ok) return; const me=pp();
+function tick(dt){ crowdTick(dt); if(!SP.ok) return; const me=pp();
   if(SP.view){ SP.view.t+=dt; if(SP.view.t>SP.view.dur||state.failT>0) endView(); }
   if(SP.cardT>0){ SP.cardT-=dt; const s=SP.list.find(q=>q.id===SP.cardFor); if(SP.cardT<=0||(s&&Math.hypot(s.x-me.x,s.z-me.z)>90)) hideCard(); }
   floodTick();
@@ -228,6 +240,37 @@ const _o=new T.Object3D();
 function streakTick(s){ const im=s.streakMesh, cam=SP.view?SP.view.c.p.clone().addScaledVector(SP.view.dir,SP.view.t*.35):camera.position, y=Math.max(.05,water.level+.03);
   s.streaks.forEach((q,i)=>{ const dx=cam.x-q.x, dz=cam.z-q.z, far=Math.hypot(dx,dz); _o.position.set(q.x,y,q.z); _o.rotation.set(0,Math.atan2(dx,dz),0);
     _o.scale.set(q.w*Math.max(1,far/70),1,Math.min(q.len*Math.max(1,far/120),far*.6)); _o.updateMatrix(); im.setMatrixAt(i,_o.matrix); }); im.instanceMatrix.needsUpdate=true; }
+// ---------- crowds: the game's own animated people, walking both ways along the real roads around the player in busy areas
+const CR={slots:[],ppl:[],on:false,built:false,t:0};
+function crowdBuild(){ if(CR.built) return; CR.built=true; const n=IS_TOUCH?60:140, kinds=['lungi','pants','panjabi','salwar','sari','burqa','office','lungi','salwar'];
+  const per=Math.ceil(n/kinds.length); kinds.forEach((kind,ki)=>{ for(const umb of [false,true]){
+    const geo=animatedPersonGeo(kind,{umbrella:umb?pick(['#111111','#1d3f8a','#5a1a1a','#2e4d2e','#c62828']):null,mustache:Math.random()<.5,beard:kind==='panjabi',cap:kind==='panjabi'?'#f4f4f4':null,
+      low:kind==='salwar'?pick(['#f2f2f2','#ffd23c','#f8bbd0','#80cbc4']):kind==='office'?'#2b2f3a':pick(['#2b2f3a','#3b3b3b','#4a3b2a','#2d4f8c']),blouse:pick(['#7d1f3a','#1f3a7d','#3a7d1f','#b8860b']),bag:Math.random()<.35?pick(['#5a3a22','#222','#7d1f3a']):null,shoe:['sari','salwar'].includes(kind)?'#7a3b3b':null});
+    const im=makeCrowdMesh(geo,per); for(let i=0;i<per;i++){ const t=new T.Color(tintFor(kind)); geo.attributes.iTint.setXYZ(i,t.r,t.g,t.b); } geo.attributes.iTint.needsUpdate=true; CR.slots.push({im,kind,umb,ki}); } });
+  for(let i=0;i<n;i++){ const ki=i%kinds.length, idx=Math.floor(i/kinds.length); CR.ppl.push({a:CR.slots[ki*2].im,b:CR.slots[ki*2+1].im,idx,r:null,s:0,dir:1,off:0,sp:1,phase:Math.random()*6,umbP:Math.random()}); } }
+const alive=r=>r&&r.t&&RMAP.RM.tiles.get(r.t.tx+'_'+r.t.tz)===r.t;
+function crowdCand(me){ if(CR.cand&&CR.candT>0&&Math.hypot(me.x-CR.cx,me.z-CR.cz)<25) return CR.cand; CR.candT=1.2; CR.cx=me.x; CR.cz=me.z;
+  return CR.cand=RMAP.RM.pieces.filter(r=>r.k>=2&&r.k<=8&&r.xs.some((x,j)=>Math.abs(x-me.x)<90&&Math.abs(r.zs[j]-me.z)<90)); }
+function crowdFocus(me){ let f=null, fd=150; for(const s of SP.list){ if(!s.g||!s.anchor) continue; const d=Math.hypot(s.anchor.x-me.x,s.anchor.z-me.z); if(d<fd){ fd=d; f=s.anchor; } } return f; }
+function crowdPlace(p,me){ let cand=crowdCand(me); if(!cand.length){ p.r=null; return; }
+  const F=Math.random()<.78?crowdFocus(me):null; if(F){ const near=cand.filter(r=>r.xs.some((x,j)=>Math.hypot(x-F.x,r.zs[j]-F.z)<45)||r===F.r); if(near.length) cand=near; }
+  for(let t=0;t<8;t++){ const r=pick(cand), s=F&&r===F.r?Math.max(0,Math.min(r.len,F.s+(Math.random()-.5)*70)):Math.random()*r.len, [x,z]=RMAP.at(r,s); if(Math.hypot(x-me.x,z-me.z)>95) continue; p.r=r; p.s=s; p.dir=Math.random()<.5?1:-1;
+    const lane=r.k>=6; p.off=(Math.random()<.5?1:-1)*(lane?r.w*(.15+Math.random()*.35):r.w/2+.7+Math.random()*1.6); p.sp=.85+Math.random()*.6; return; } p.r=null; }
+function crowdTick(dt){ const me=pp(), want=RMAP.busy(me.x,me.z);
+  if(want&&!CR.built) crowdBuild(); if(!CR.built) return;
+  if(!want&&!CR.on) return; CR.on=want; CR.candT-=dt; const rain=rainLevel>.25, wl=water.level; let placed=0;
+  for(const p of CR.ppl){ const hide=()=>{ _m4.makeScale(0,0,0); p.a.setMatrixAt(p.idx,_m4); p.b.setMatrixAt(p.idx,_m4); };
+    if(!want){ hide(); continue; }
+    if(!alive(p.r)){ if(placed++>12){ hide(); continue; } crowdPlace(p,me); if(!p.r){ hide(); continue; } }
+    p.s+=p.dir*p.sp*dt*(1-Math.min(.6,wl)); if(p.s<0||p.s>p.r.len){ p.dir=-p.dir; p.s=Math.max(0,Math.min(p.r.len,p.s)); }
+    const [x,z,h]=RMAP.at(p.r,p.s), lx=Math.cos(h), lz=-Math.sin(h); let X=x+lx*p.off, Z=z+lz*p.off;
+    if(Math.hypot(X-me.x,Z-me.z)>120||RMAP.cellVal(X,Z)===1){ p.r=null; hide(); continue; }
+    const v=player.inVeh; if(v&&Math.hypot(v.x-X,v.z-Z)<3.2){ const k=Math.sign(p.off||1); p.off+=k*dt*4; X=x+lx*p.off; Z=z+lz*p.off; }
+    p.phase+=dt*p.sp*5.2; const useB=rain&&p.umbP<.7, im=useB?p.b:p.a, other=useB?p.a:p.b, hh=p.dir>0?h:h+Math.PI;
+    _q4.setFromEuler(_e4.set(.035,hh,Math.sin(p.phase)*.025,'YXZ')); _m4.compose(_v4.set(X,.03+Math.abs(Math.sin(p.phase))*.035,Z),_q4,_one4); im.setMatrixAt(p.idx,_m4);
+    im.geometry.attributes.iAnim.setXYZW(p.idx,p.phase,.75,0,0); _m4.makeScale(0,0,0); other.setMatrixAt(p.idx,_m4); }
+  for(const sl of CR.slots){ sl.im.instanceMatrix.needsUpdate=true; sl.im.geometry.attributes.iAnim.needsUpdate=true; } }
+const _m4=new T.Matrix4(), _q4=new T.Quaternion(), _e4=new T.Euler(), _v4=new T.Vector3(), _one4=new T.Vector3(1,1,1);
 // ---------- maps
 function drawMini(mg){ if(!SP.ok) return; const me=pp(); for(const s of SP.list){ if(Math.abs(s.x-me.x)>420||Math.abs(s.z-me.z)>420) continue;
   mg.fillStyle=SP.seen.has(s.id)?'#5ad17a':'#ffffff'; mg.strokeStyle='#000'; mg.lineWidth=1.5; mg.beginPath(); mg.arc(s.x,s.z,7,0,7); mg.fill(); mg.stroke(); mg.fillStyle='#111'; mg.fillRect(s.x-3.5,s.z-2,7,5); } }
@@ -236,7 +279,30 @@ function drawBig(g,ox,oz,k,dpr,W,span){ if(!SP.ok) return; g.textAlign='center';
     g.fillStyle=seen?'#5ad17a':'#ffffff'; g.strokeStyle='#000'; g.lineWidth=2*dpr; g.beginPath(); g.roundRect?g.roundRect(X-r,Y-r*.78,r*2,r*1.56,3*dpr):g.rect(X-r,Y-r*.78,r*2,r*1.56); g.fill(); g.stroke();
     g.fillStyle='#111'; g.beginPath(); g.arc(X,Y,r*.42,0,7); g.fill(); g.fillStyle=seen?'#5ad17a':'#fff'; g.beginPath(); g.arc(X,Y,r*.2,0,7); g.fill();
     if(span<=9000){ g.font=`700 ${Math.round(11*dpr)}px "Hind Siliguri"`; g.lineWidth=3*dpr; g.strokeStyle='rgba(0,0,0,.85)'; const t=s.name.split(' · ')[0]; g.strokeText('📷 '+t,X,Y+r*1.7); g.fillStyle='#ffe9a8'; g.fillText('📷 '+t,X,Y+r*1.7); } } }
+function album(){ let A=SP.albumEl; if(!A){ A=SP.albumEl=document.createElement('div'); A.id='spAlbum';
+    A.style.cssText='position:fixed;inset:0;z-index:80;background:rgba(10,13,18,.97);color:#fff;font-family:"Hind Siliguri",sans-serif;overflow:auto;-webkit-overflow-scrolling:touch;display:none;padding:calc(10px + env(safe-area-inset-top)) 12px 24px';
+    document.body.appendChild(A); A.addEventListener('click',e=>e.stopPropagation()); }
+  const seen=SP.list.filter(s=>SP.seen.has(s.id)).length;
+  A.innerHTML=`<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><div style="flex:1"><div style="font-size:20px;font-weight:800">📷 ছবির অ্যালবাম</div><div style="font-size:13px;opacity:.75">${bn(seen)}/${bn(SP.list.length)} জায়গায় গেছো · ছবিতে ট্যাপ করলে বিস্তারিত আর পথ</div></div><button class="btn pill" id="spAX">✕ বন্ধ</button></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">${SP.list.map((s,i)=>{ const P=s.pics||[], ok=SP.seen.has(s.id);
+      return `<div data-i="${i}" style="background:#1a2028;border-radius:12px;overflow:hidden;cursor:pointer;border:1px solid ${ok?'#5ad17a':'rgba(255,255,255,.1)'}">
+        <div style="position:relative;aspect-ratio:4/3;background:#0b0e12">${P.length?`<img loading="lazy" src="photos/t${P[0]}.webp" style="width:100%;height:100%;object-fit:cover;display:block">`:''}<span style="position:absolute;right:6px;top:6px;background:${ok?'#2e8b57':'rgba(0,0,0,.6)'};border-radius:8px;padding:0 7px;font-size:12px">${ok?'✓ গেছো':'নতুন'}</span></div>
+        <div style="padding:6px 8px 8px;font-size:13px;line-height:1.3"><b>${s.name.split(' · ')[0]}</b><br><span style="opacity:.75">${s.name.split(' · ')[1]||''}</span></div></div>`; }).join('')}</div>
+    <div style="font-size:11px;opacity:.5;margin-top:14px">অন্য সাইটের ওয়াটারমার্ক থাকা ছবি (#১, #২১, #৮৫) রাখা হয়নি।</div>`;
+  A.querySelector('#spAX').onclick=()=>{ A.style.display='none'; };
+  A.querySelectorAll('[data-i]').forEach(el=>el.onclick=()=>albumItem(SP.list[+el.dataset.i]));
+  A.style.display='block'; A.scrollTop=0; }
+function albumItem(s){ const A=SP.albumEl, P=s.pics||[]; let k=0;
+  A.innerHTML=`<div style="display:flex;gap:8px;margin-bottom:10px"><button class="btn ghost" id="spAB">⬅ অ্যালবাম</button><div style="flex:1"></div><button class="btn pill" id="spAX">✕ বন্ধ</button></div>
+    <div id="spAP" style="position:relative;border-radius:14px;overflow:hidden;background:#000;cursor:pointer"><img id="spAI" style="width:100%;max-height:62vh;object-fit:contain;display:block"><span id="spAC" style="position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.62);padding:2px 9px;border-radius:8px;font-size:13px"></span></div>
+    <div style="font-size:21px;font-weight:800;margin:10px 0 2px">${s.name}</div><div style="font-size:13px;color:#ffd23c">${s.area} · ব্লুপ্রিন্ট: ${s.bp}${SP.seen.has(s.id)?' · ✓ গেছো':''}</div>
+    <div style="font-size:15px;opacity:.88;margin:6px 0 12px;line-height:1.4">${s.desc}</div><button class="btn pill" id="spAG" style="width:100%">🧭 এখানে যাও — GPS পথ দেখাও</button>`;
+  const show=()=>{ if(!P.length) return; A.querySelector('#spAI').src=`photos/${P[k]}.webp`; A.querySelector('#spAC').textContent=`আসল ছবি #${bn(P[k])}`+(P.length>1?` · ${bn(k+1)}/${bn(P.length)} (ট্যাপ করো)`:''); }; show();
+  A.querySelector('#spAP').onclick=()=>{ k=(k+1)%Math.max(1,P.length); show(); };
+  A.querySelector('#spAB').onclick=()=>album(); A.querySelector('#spAX').onclick=()=>{ A.style.display='none'; };
+  A.querySelector('#spAG').onclick=()=>{ A.style.display='none'; RMAP.setDest(s.x,s.z,`📷 ${s.name} — বেগুনি পথ ধরে যাও`); if(typeof toggleMap==='function') toggleMap(false); };
+  A.scrollTop=0; }
 function pick2(x,z,tol){ let best=null, bd=tol; for(const s of SP.list){ const d=Math.hypot(s.x-x,s.z-z); if(d<bd){ bd=d; best=s; } } return best; }
 function count(){ return `${bn(SP.seen.size)}/${bn(SP.list.length)}`; }
-return {load,tick,night:nightTick,drawMini,drawBig,pick:pick2,count,view,endView,SP,get jam(){ return SP.jam; },build,dispose};
+return {load,tick,night:nightTick,drawMini,drawBig,pick:pick2,count,view,endView,album,SP,CR,get jam(){ return SP.jam; },build,dispose};
 })();

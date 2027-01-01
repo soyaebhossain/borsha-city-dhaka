@@ -31,7 +31,7 @@ async def main():
             print(sid, info, st, flush=True)
             await pg.evaluate(f"__dbg.SPOTS.view(__dbg.SPOTS.SP.list.find(q=>q.id==='{sid}')); 0")
             await pg.add_style_tag(content='body > *:not(#game){visibility:hidden!important}')
-            await asyncio.sleep(10 if not MOBILE else 12)
+            await asyncio.sleep(16 if not MOBILE else 18)
             await pg.evaluate("(()=>{ const v=__dbg.SPOTS.SP.view; if(v) v.t=0; })()")
             await pg.screenshot(path=f'{OUT}/{sid}.jpg', type='jpeg', quality=88, timeout=180000)
             wl = await pg.evaluate("JSON.stringify({w:+__dbg.water.level.toFixed(2),r:+__dbg.rainLevel.toFixed(2),night:+__dbg.SPOTS.SP.night.toFixed(2)})")

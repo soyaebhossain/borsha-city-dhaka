@@ -2,7 +2,7 @@
 // Open with ?map=real. Buildings are extruded from real footprints (height from floors), roads/rivers/parks follow the map.
 // Map data © OpenStreetMap contributors, ODbL. Tiles are built by tools/osm_extract.py + tools/osm_tiles.py.
 const RMAP=(()=>{
-const T=THREE, on=new URLSearchParams(location.search).get('map')==='real';
+const T=THREE, MQ=new URLSearchParams(location.search).get('map'), on=MQ==='real'||(MQ!=='classic'&&/^https?:$/.test(location.protocol));
 const TILE=1000, SUB=250, NSUB=TILE/SUB;
 const RAD=IS_TOUCH?430:720, KEEP=RAD+220;               // building meshes inside RAD, dropped beyond KEEP
 const RM={on,idx:null,have:new Set(),tiles:new Map(),places:[],traffic:[],pieces:[],ends:new Map(),spawn:{x:-1010,z:4705},ok:false,err:'',streamT:0,trafT:0,mini:new Map()};
@@ -31,11 +31,35 @@ function makeMats(){
     factory:S({map:factTex,vertexColors:true,roughness:.8}),props:paintMat,slab:S({map:sidewalkTex,roughness:.75}),field:S({map:paddyTex,roughness:.95}),forest:S({map:forestTex,roughness:.95}),
     grass:S({map:grassTex,roughness:.95}),sand:S({map:sandTex,roughness:.95}),water:S({color:0x4b5a52,roughness:.06,metalness:.15,normalMap:riverNormal,normalScale:new T.Vector2(.35,.35)}),
     road:S({map:asphaltTex,roughness:.55}),ground:S({map:groundTex,roughness:.93})};
+  MATS.ornate=S({map:ornateTex(),vertexColors:true,roughness:.9});
   MATS.glass.vertexColors=true; MATS.glass.needsUpdate=true;
   asphaltTex.repeat.set(1,1); window._groundMat=MATS.road;
   ROOF=S({vertexColors:true,roughness:.93}); RAIL=S({vertexColors:true,roughness:.85});
   MARK=S({color:0xeeeeee,roughness:.6,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
 }
+// Old Dhaka facade: arched windows with ornate frames, louvred shutters, iron balconies, pilasters and dentil cornices (original drawing)
+function ornateTex(){ return canvasTex(256,256,(g,w,h)=>{ g.fillStyle='#f2ede2'; g.fillRect(0,0,w,h); noise(g,w,h,1100,.07,5);
+  for(let i=0;i<10;i++){ g.fillStyle='rgba(40,34,24,.13)'; g.fillRect(rand(0,w),rand(0,h*.5),rand(3,9),h*rand(.3,.9)); }
+  for(let by=0;by<2;by++) for(let bx=0;bx<2;bx++){ g.save(); g.translate(bx*128,by*128);
+    g.fillStyle='#fbf8f0'; g.fillRect(0,0,10,128); g.fillRect(118,0,10,128); g.fillStyle='rgba(0,0,0,.18)'; g.fillRect(10,0,3,128); g.fillRect(115,0,3,128);
+    for(const x of [1,119]){ g.fillStyle='#fffdf6'; g.fillRect(x-1,8,10,6); g.fillRect(x-1,96,10,5); }
+    g.fillStyle='#fffaf0'; g.beginPath(); g.moveTo(28,104); g.lineTo(28,46); g.arc(64,46,36,Math.PI,0); g.lineTo(100,104); g.closePath(); g.fill();
+    g.strokeStyle='rgba(0,0,0,.22)'; g.lineWidth=2; g.stroke();
+    for(let k=0;k<=10;k++){ const a=Math.PI+k/10*Math.PI; g.fillStyle='#fffdf8'; g.beginPath(); g.arc(64+Math.cos(a)*38,46+Math.sin(a)*38,4,0,7); g.fill(); g.strokeStyle='rgba(0,0,0,.18)'; g.lineWidth=1; g.stroke(); }
+    g.fillStyle='#fffdf8'; g.fillRect(58,4,12,12); g.strokeRect(58,4,12,12);
+    g.fillStyle='#24302a'; g.beginPath(); g.moveTo(36,100); g.lineTo(36,48); g.arc(64,48,28,Math.PI,0); g.lineTo(92,100); g.closePath(); g.fill();
+    g.strokeStyle='#d9cfa8'; g.lineWidth=1.5; for(let k=0;k<7;k++){ const a=Math.PI+k/6*Math.PI; g.beginPath(); g.moveTo(64,48); g.lineTo(64+Math.cos(a)*27,48+Math.sin(a)*27); g.stroke(); }
+    const sh=pick(['#2f7d6b','#2e7d32','#3b6fa0','#5d7f3a','#2a6f7a']); g.fillStyle=sh; g.fillRect(37,52,26,48); g.fillRect(65,52,26,48);
+    g.fillStyle='rgba(0,0,0,.28)'; for(let y=55;y<98;y+=5){ g.fillRect(37,y,26,2); g.fillRect(65,y,26,2); }
+    g.strokeStyle='#1d1d1d'; g.lineWidth=2; g.beginPath(); g.moveTo(22,86); g.lineTo(106,86); g.moveTo(22,104); g.lineTo(106,104); g.stroke();
+    for(let x=26;x<104;x+=10){ g.beginPath(); g.arc(x+5,95,4,0,7); g.stroke(); }
+    g.fillStyle='#fffaf0'; g.fillRect(0,110,128,10); g.fillStyle='rgba(0,0,0,.25)'; g.fillRect(0,120,128,4); g.fillStyle='#fffdf6'; for(let x=2;x<128;x+=8) g.fillRect(x,110,5,6);
+    for(const x of [16,112]){ g.fillStyle='#fffaf2'; g.beginPath(); g.arc(x,30,7,0,7); g.fill(); g.fillStyle=pick(['#c9a24a','#b5655a','#6a8f6a']); g.beginPath(); g.arc(x,30,3,0,7); g.fill(); }
+    g.restore(); } }); }
+const OLDZ=[[-2300,8650,2800,11200]], BUSY=[[1300,8450,380],[-1600,7300,320],[-1000,4650,300],[-600,5350,320],[-420,6900,260],[370,5650,260],[2150,8100,360],[-3190,-770,320],[-2850,180,260]];
+function oldDhaka(x,z){ return OLDZ.some(b=>x>b[0]&&z>b[1]&&x<b[2]&&z<b[3]); }
+function busy(x,z){ return oldDhaka(x,z)||BUSY.some(b=>Math.hypot(x-b[0],z-b[1])<b[2]); }
+const OLD_TINTS=['#a8d8bf','#7cc4bb','#f0d27a','#eaa79a','#a9cfe8','#f2e6c4','#c7e3a0','#e8b96f','#d9c2e6','#f4efe4','#9fd3c7','#f3c6a5'].map(h=>{ const c=new THREE.Color(h); return [c.r*255|0,c.g*255|0,c.b*255|0]; });
 // ---------- geometry helpers
 function Geo(){ return {p:[],n:[],u:[],c:[],i:[]}; }
 function finishGeo(G,colors){ if(!G.i.length) return null; const g=new T.BufferGeometry();
@@ -63,14 +87,20 @@ function buildBlock(t,bi){
     const xs=new Float64Array(n), zs=new Float64Array(n); let A=0;
     for(let j=0;j<n;j++){ xs[j]=ox+B.p[(o+j)*2]/10; zs[j]=oz+B.p[(o+j)*2+1]/10; }
     for(let j=0;j<n;j++){ const j2=(j+1)%n; A+=xs[j]*zs[j2]-xs[j2]*zs[j]; } A/=2;
-    const r=hash(Math.round(xs[0]*10),Math.round(zs[0]*10)), mat=facadeFor(k,r,h,Math.abs(A));
-    const plain=mat==='glass'||mat==='brick'||mat==='market', col=plain?WHITE:TINTS[Math.floor(r*977)%TINTS.length];
+    const r=hash(Math.round(xs[0]*10),Math.round(zs[0]*10)), old=h<=30&&k!==3&&k!==4&&oldDhaka(xs[0],zs[0]);
+    const mat=old?(r<.5?'ornate':r<.66?'colonial':r<.78?'brick':r<.88?'market':'apt'):facadeFor(k,r,h,Math.abs(A));
+    const plain=mat==='glass'||mat==='brick'||mat==='market', col=plain?WHITE:old?OLD_TINTS[Math.floor(r*977)%OLD_TINTS.length]:TINTS[Math.floor(r*977)%TINTS.length];
     const G=per[mat]||(per[mat]=Geo()); let acc=0;
     for(let j=0;j<n;j++){ const j2=(j+1)%n, ax=xs[j], az=zs[j], bx=xs[j2], bz=zs[j2], dx=bx-ax, dz=bz-az, L=Math.hypot(dx,dz); if(L<.05) continue;
       let nx=dz/L, nz=-dx/L; if(A<0){ nx=-nx; nz=-nz; }
       const u0=acc/8, u1=(acc+L)/8, v0=mh/6.8, v1=h/6.8; acc+=L;
       const a=vtx(G,ax,mh,az,nx,0,nz,u0,v0,col), b=vtx(G,bx,mh,bz,nx,0,nz,u1,v0,col), c=vtx(G,bx,h,bz,nx,0,nz,u1,v1,col), d=vtx(G,ax,h,az,nx,0,nz,u0,v1,col);
-      if(A>0) G.i.push(a,c,b,a,d,c); else G.i.push(a,b,c,a,c,d); }
+      if(A>0) G.i.push(a,c,b,a,d,c); else G.i.push(a,b,c,a,c,d);
+      if(old&&L>1.8) for(const [y0,y1,o] of (IS_TOUCH?[[h-.55,h+.2,.38]]:[[h-.55,h+.2,.38],[3.05,3.35,.22]])){   // cornice + shop-line band: a front face and its shadowed underside
+        const cc=[238,232,216], ox=nx*o, oz=nz*o, e=vtx(roof,ax+ox,y0,az+oz,nx,0,nz,.01,.01,cc), f=vtx(roof,bx+ox,y0,bz+oz,nx,0,nz,.01,.01,cc), g2=vtx(roof,bx+ox,y1,bz+oz,nx,0,nz,.01,.01,cc), k2=vtx(roof,ax+ox,y1,az+oz,nx,0,nz,.01,.01,cc);
+        if(A>0) roof.i.push(e,g2,f,e,k2,g2); else roof.i.push(e,f,g2,e,g2,k2);
+        const sc=[170,164,150], u0=vtx(roof,ax,y0,az,0,-1,0,.01,.01,sc), u1=vtx(roof,bx,y0,bz,0,-1,0,.01,.01,sc), u2=vtx(roof,bx+ox,y0,bz+oz,0,-1,0,.01,.01,sc), u3=vtx(roof,ax+ox,y0,az+oz,0,-1,0,.01,.01,sc);
+        const cy=(bx-ax)*(oz)-(bz-az)*(ox); if(cy>0) roof.i.push(u0,u1,u2,u0,u2,u3); else roof.i.push(u0,u2,u1,u0,u3,u2); } }
     // flat roof, concrete with a little variation; water tank on bigger roofs comes from the colour only
     const pts=[]; for(let j=0;j<n;j++) pts.push(new T.Vector2(xs[j],zs[j]));
     let tri; try{ tri=T.ShapeUtils.triangulateShape(pts,[]); }catch(e){ tri=[]; }
@@ -215,11 +245,11 @@ function rebuildEnds(){ RM.ends.clear(); for(const r of RM.pieces){ const n=r.xs
 function at(r,s){ const L=r.L; let j=1; while(j<L.length-1&&L[j]<s) j++; const f=(s-L[j-1])/Math.max(.001,L[j]-L[j-1]); return [r.xs[j-1]+(r.xs[j]-r.xs[j-1])*f,r.zs[j-1]+(r.zs[j]-r.zs[j-1])*f,Math.atan2(r.xs[j]-r.xs[j-1],r.zs[j]-r.zs[j-1])]; }
 const MIX=[['bus','car','microbus','truck','dbus','car'],['bus','car','cng','truck','microbus','bus'],['bus','car','cng','microbus','leguna','bike'],['car','cng','bus','microbus','bike','leguna'],['cng','car','rickshaw','bike','leguna','car'],['rickshaw','cng','car','bike','rickshaw','cng'],['rickshaw','rickshaw','cng','bike','car','rickshaw'],['rickshaw','bike'],['rickshaw','cng','car','bike']];
 function spawnTraffic(px,pz){ const cand=RM.pieces.filter(r=>{ const m=Math.floor(r.xs.length/2), d=Math.hypot(r.xs[m]-px,r.zs[m]-pz); return d>70&&d<260&&r.k<=8; }); if(!cand.length) return;
-  const r=pick(cand), dir=(r.fl&1)?1:(Math.random()<.5?1:-1), s=rand(0,r.len), type=pick(MIX[Math.min(8,r.k)]);
+  const r=pick(cand), dir=(r.fl&1)?1:(Math.random()<.5?1:-1), s=rand(0,r.len), type=oldDhaka(px,pz)&&r.k>=3?pick(['rickshaw','rickshaw','rickshaw','cng','bike','rickshaw','leguna','rickshaw']):pick(MIX[Math.min(8,r.k)]);
   const [x,z,h]=at(r,s); const v=makeVehicle(type,x,z,dir>0?h:h+Math.PI); v.ai=true; v.rmT=1;
   RM.traffic.push({v,r,s,dir,lane:(r.fl&1)?rand(-.2,.25)*r.w:r.w*rand(.18,.3),sp:0}); }
 function trafficTick(dt){
-  const px=player.inVeh?player.inVeh.x:player.x, pz=player.inVeh?player.inVeh.z:player.z, N=IS_TOUCH?14:30;
+  const px=player.inVeh?player.inVeh.x:player.x, pz=player.inVeh?player.inVeh.z:player.z, N=Math.round((IS_TOUCH?14:30)*(busy(px,pz)?1.45:1));
   RM.trafT-=dt; if(RM.trafT<=0&&RM.traffic.length<N){ RM.trafT=.25; spawnTraffic(px,pz); }
   for(let i=RM.traffic.length-1;i>=0;i--){ const a=RM.traffic[i], v=a.v;
     if(v===player.inVeh||!v.ai||v.dead){ v.rmT=0; RM.traffic.splice(i,1); continue; }
@@ -316,19 +346,19 @@ function bigMapReal(){
   g.font=`700 ${Math.round(13*dpr)}px "Hind Siliguri"`; g.fillStyle='#fff'; g.textAlign='left'; g.fillText('↑ উত্তর · ট্যাপ করে গন্তব্য বসাও · 📷 = ছবির জায়গা ('+SPOTS.count()+')',10*dpr,S*dpr-24*dpr);
   g.font=`${Math.round(11*dpr)}px sans-serif`; g.fillStyle='rgba(255,255,255,.7)'; g.fillText('© OpenStreetMap contributors',10*dpr,S*dpr-8*dpr);
 }
+function setDest(tx,tz,msg){ GPS.dest={x:tx,z:tz}; GPS.route=null; GPS.goal=null; const P=nearPlace(tx,tz); toast(msg||`📍 গন্তব্য: ${P?P[0]:'বসানো হলো'} — বেগুনি পথ ধরে যাও`,3);
+  gpsLoad().then(()=>{ if(!MS.cur){ const px=player.inVeh?player.inVeh.x:player.x, pz=player.inVeh?player.inVeh.z:player.z; GPS.route=gpsRoute(px,pz,tx,tz); GPS.goal={x:tx,z:tz}; } if(toggleMapOpen()) bigMapReal(); }); if(toggleMapOpen()) bigMapReal(); }
 function bmUI(){ BM.ui=true; const cv=$('bigMap'), box=$('mapScreen');
   const mk=(t,fn,top)=>{ const b=document.createElement('button'); b.className='btn pill'; b.textContent=t; Object.assign(b.style,{position:'absolute',right:'12px',top:top+'px',minWidth:'46px'}); b.onclick=e=>{ e.stopPropagation(); fn(); bigMapReal(); }; box.appendChild(b); };
   mk('＋',()=>{ BM.span=Math.max(1200,BM.span/1.8); },64); mk('－',()=>{ BM.span=Math.min(60000,BM.span*1.8); },112); mk('◎',()=>{ BM.cx=BM.cz=null; },160);
-  mk('✕ গন্তব্য',()=>{ GPS.dest=null; GPS.route=null; },208);
+  mk('✕ গন্তব্য',()=>{ GPS.dest=null; GPS.route=null; },208); mk('📷 অ্যালবাম',()=>SPOTS.album(),256);
   let drag=null;
   cv.addEventListener('pointerdown',e=>{ drag={x:e.clientX,y:e.clientY,cx:BM.cx,cz:BM.cz,moved:false}; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener('pointermove',e=>{ if(!drag) return; const S=cv.clientWidth, dx=e.clientX-drag.x, dy=e.clientY-drag.y; if(Math.hypot(dx,dy)>6) drag.moved=true;
     if(drag.moved){ BM.cx=drag.cx-dx/S*BM.span; BM.cz=drag.cz-dy/S*BM.span; bigMapReal(); } });
   cv.addEventListener('pointerup',e=>{ const d=drag; drag=null; if(!d||d.moved) return; const r=cv.getBoundingClientRect(), S=r.width;
     const x=BM.cx-BM.span/2+(e.clientX-r.left)/S*BM.span, z=BM.cz-BM.span/2+(e.clientY-r.top)/S*BM.span;
-    const sp=SPOTS.pick(x,z,BM.span/26), tx=sp?sp.x:x, tz=sp?sp.z:z;
-    GPS.dest={x:tx,z:tz}; GPS.route=null; GPS.goal=null; const P=nearPlace(tx,tz); toast(sp?`📷 ${sp.name} — বেগুনি পথ ধরে যাও`:`📍 গন্তব্য: ${P?P[0]:'বসানো হলো'} — বেগুনি পথ ধরে যাও`,3);
-    gpsLoad().then(()=>{ if(!MS.cur){ const px=player.inVeh?player.inVeh.x:player.x, pz=player.inVeh?player.inVeh.z:player.z; GPS.route=gpsRoute(px,pz,tx,tz); GPS.goal={x:tx,z:tz}; } bigMapReal(); }); bigMapReal(); });
+    const sp=SPOTS.pick(x,z,BM.span/26); if(sp) setDest(sp.x,sp.z,`📷 ${sp.name} — বেগুনি পথ ধরে যাও`); else setDest(x,z); });
   cv.addEventListener('wheel',e=>{ e.preventDefault(); BM.span=Math.min(60000,Math.max(1200,BM.span*(e.deltaY>0?1.25:.8))); bigMapReal(); },{passive:false}); }
 // ---------- story on the real map: six missions at real places
 const MIS=[
@@ -456,8 +486,8 @@ function menu(dt){
 }
 let R_menuA=0;
 // home-screen switch between the classic grid city and the real map
-function addSwitch(){ const c=$('contBtn'); if(!c||$('rmSwitch')) return; const b=document.createElement('button'); b.id='rmSwitch'; b.className='btn ghost'; b.style.marginTop='8px';
-  b.textContent=on?'⬅ ক্লাসিক ঢাকায় ফিরে যাও':'🗺️ আসল ঢাকা (বেটা) — OpenStreetMap'; b.onclick=()=>{ try{ persist(); }catch(e){} location.search=on?'':'?map=real'; };
+function addSwitch(){ const c=$('contBtn'); if(!c||$('rmSwitch')||!/^https?:$/.test(location.protocol)) return; const b=document.createElement('button'); b.id='rmSwitch'; b.className='btn ghost'; b.style.marginTop='8px';
+  b.textContent=RM.on?'📖 ক্লাসিক ঢাকা — গল্পের মিশন আর বস ফাইট':'🗺️ আসল ঢাকায় ফিরে যাও (OpenStreetMap)'; b.onclick=()=>{ try{ persist(); }catch(e){} location.search=RM.on?'?map=classic':''; };
   c.insertAdjacentElement('afterend',b); }
-return {get on(){ return RM.on; },boot,frame,menu,start,addSwitch,RM,MS,GPS,HM,nearRoad:nearestRoadPoint,at,cellVal,tileAt};
+return {get on(){ return RM.on; },boot,frame,menu,start,addSwitch,RM,MS,GPS,HM,nearRoad:nearestRoadPoint,at,cellVal,tileAt,setDest,busy};
 })();

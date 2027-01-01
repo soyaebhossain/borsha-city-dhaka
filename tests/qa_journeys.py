@@ -9,7 +9,7 @@ async def main():
         errs=[]
         pg.on('pageerror', lambda e: errs.append('PAGEERR '+str(e)))
         pg.on('console', lambda m: errs.append(m.type+': '+m.text) if m.type=='error' else None)
-        await pg.goto('http://localhost:8765/index.html')
+        await pg.goto('http://localhost:8765/index.html?map=classic')
         await asyncio.sleep(2); await pg.screenshot(path=OUT+'a0_loading.png')
         await pg.wait_for_function('window.__ready===true', timeout=240000)
         await pg.wait_for_selector('#home.on', timeout=20000); await asyncio.sleep(3)
