@@ -15,6 +15,11 @@ async function getTile(tx,tz){   // a slow or dropped phone connection must not 
   return JSON.parse(new TextDecoder().decode(b));
 }
 const key=(tx,tz)=>tx+'_'+tz, tOf=v=>Math.floor(v/TILE);
+// ---------- thin solid things cars and the player must not pass through: metro pillars, electric poles, lamp posts, tree trunks, stalls
+const POST=new Map(), pk=(x,z)=>Math.floor(x/16)+'_'+Math.floor(z/16);
+function addPost(x,z,r,own){ const k=pk(x,z); let a=POST.get(k); if(!a) POST.set(k,a=[]); a.push([x,z,r,own]); }
+function dropPosts(own){ for(const [k,a] of POST){ const b=a.filter(p=>p[3]!==own); if(!b.length) POST.delete(k); else if(b.length!==a.length) POST.set(k,b); } }
+function postsNear(x,z,f){ const gx=Math.floor(x/16), gz=Math.floor(z/16); for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++){ const L=POST.get((gx+a)+'_'+(gz+b)); if(L) for(const p of L) f(p); } }
 function hash(a,b){ let h=Math.imul(a|0,374761393)^Math.imul(b|0,668265263); h=Math.imul(h^(h>>>13),1274126177); return ((h^(h>>>16))>>>0)/4294967296; }
 // ---------- materials (the game's own painted facades, so real buildings look like the rest of the game)
 let ROOF, RAIL, MARK;
@@ -147,7 +152,7 @@ function buildBase(t){
   const LG=Geo(), VG=Geo();
   lines(J.rl,ox,oz,(r,xs,zs)=>{ const elev=J.rl.k[r]===1&&(J.rl.f[r]&2); if(elev){ ribbon(VG,xs,zs,8.6,11.2,[205,200,190],false); ribbon(VG,xs,zs,6.5,11.35,[95,92,88],false);
       ribbon(VG,xs,zs,8.6,10.45,[150,146,140],false,true); for(const sd of [4.3,-4.3]) strip(VG,xs,zs,sd,10.45,12.3,[214,209,199]);
-      for(let j=1;j<xs.length;j++){ const L=Math.hypot(xs[j]-xs[j-1],zs[j]-zs[j-1]); for(let s=0;s<L;s+=32){ const f=s/L, x=xs[j-1]+(xs[j]-xs[j-1])*f, z=zs[j-1]+(zs[j]-zs[j-1])*f; pillar(VG,x,z,11.1); } } }
+      for(let j=1;j<xs.length;j++){ const L=Math.hypot(xs[j]-xs[j-1],zs[j]-zs[j-1]); for(let s=0;s<L;s+=32){ const f=s/L, x=xs[j-1]+(xs[j]-xs[j-1])*f, z=zs[j-1]+(zs[j]-zs[j-1])*f; pillar(VG,x,z,11.1); addPost(x,z,.9,t); } } }
     else { ribbon(LG,xs,zs,3.4,.05,[110,100,88],false); ribbon(LG,xs,zs,1.6,.07,[60,56,52],false); } });
   for(const G of [LG,VG]){ const g=finishGeo(G,true); if(g){ const m=new T.Mesh(g,RAIL); m.castShadow=G===VG; m.receiveShadow=true; grp.add(m); } }
   scene.add(grp); t.base=grp;
@@ -192,7 +197,7 @@ async function loadTile(tx,tz){
   raster(t); buildBase(t); RM.mini.set(k,miniImg(t)); indexRoads(t); t.state='ok';
   }catch(e){ t.state='fail'; t.retry=performance.now()+4000; RM.err='build: '+String(e.message||e); console.error('tile build',k,e); }
 }
-function dropTile(k){ const t=RM.tiles.get(k); if(!t) return; for(const bi in t.meshes) disposeGrp(t.meshes[bi]); if(t.base) disposeGrp(t.base); RM.tiles.delete(k); RM.mini.delete(k);
+function dropTile(k){ const t=RM.tiles.get(k); if(!t) return; for(const bi in t.meshes) disposeGrp(t.meshes[bi]); if(t.base) disposeGrp(t.base); RM.tiles.delete(k); RM.mini.delete(k); dropPosts(t);
   RM.pieces=RM.pieces.filter(p=>p.t!==t); rebuildEnds(); }
 function disposeGrp(g){ if(!g) return; scene.remove(g); g.traverse(o=>{ if(o.geometry) o.geometry.dispose(); }); }
 let streaming=false;
@@ -465,6 +470,9 @@ async function boot(){
   if(DECKS) DECKS.length=0; await loadDecks(); await SPOTS.load();
   // the real map replaces the grid city's collision, ground and names
   walkable=(x,z)=>cellVal(x,z)===0; onRoad=()=>true; roadAt=()=>true;
+  { const rc0=resolveContacts; resolveContacts=(obj,spec,h,self)=>{ let hit=rc0(obj,spec,h,self);
+      for(const c of circles(obj.x,obj.z,h,spec)) postsNear(c[0],c[1],p=>{ const dx=c[0]-p[0], dz=c[1]-p[1], d=Math.hypot(dx,dz)||.001, m=c[2]+p[2]; if(d<m){ obj.x+=dx/d*(m-d); obj.z+=dz/d*(m-d); hit=hit||'pillar'; } });
+      return hit; }; }
   zoneAt=(x,z)=>{ const p=nearPlace(x,z); return p?p[0]:'ঢাকা'; }; zoneKindAt=()=>'mirpur';
   drawMini=drawMiniReal; drawBigMap=bigMapReal; objective=objectiveReal;
   continueGame=start; newGame=async()=>start(); playGig=async()=>start();
@@ -505,5 +513,5 @@ let R_menuA=0;
 function addSwitch(){ const c=$('contBtn'); if(!c||$('rmSwitch')||!/^https?:$/.test(location.protocol)) return; const b=document.createElement('button'); b.id='rmSwitch'; b.className='btn ghost'; b.style.marginTop='8px';
   b.textContent=RM.on?'📖 ক্লাসিক ঢাকা — গল্পের মিশন আর বস ফাইট':'🗺️ আসল ঢাকায় ফিরে যাও (OpenStreetMap)'; b.onclick=()=>{ try{ persist(); }catch(e){} location.search=RM.on?'?map=classic':''; };
   c.insertAdjacentElement('afterend',b); }
-return {get on(){ return RM.on; },boot,frame,menu,start,addSwitch,RM,MS,GPS,HM,nearRoad:nearestRoadPoint,at,cellVal,tileAt,setDest,busy};
+return {get on(){ return RM.on; },boot,frame,menu,start,addSwitch,RM,MS,GPS,HM,nearRoad:nearestRoadPoint,at,cellVal,tileAt,setDest,busy,addPost,dropPosts,postsNear,POST};
 })();

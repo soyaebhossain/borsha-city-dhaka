@@ -4632,8 +4632,12 @@ const MOTION=`
    vec3 q=animP-vec3(0.,1.49,0.); q=rotX(q,nod); float cl=cos(look), sl=sin(look); q.xz=vec2(q.x*cl-q.z*sl,q.x*sl+q.z*cl); animP=q+vec3(0.,1.49,0.);
    animN=rotX(animN,nod); animN.xz=vec2(animN.x*cl-animN.z*sl,animN.x*sl+animN.z*cl); }
   else if(aW.y>0.){ // cloth: the hem follows the legs, sways with the stride, and flutters in the wind
-   float c=aW.y, side=smoothstep(-.1,.1,position.x), legA=mix(thR,thL,side), depth=max(0.,.97-position.y);
-   vec3 d=vec3(0.,0.,-sin(legA)*depth*(.55+.4*c));
+   // skinned to the legs like the legs themselves (knee, then hip), blended left/right, so legs never poke through lungi, sari or tunic — walking or sitting
+   float c=aW.y, side=smoothstep(-.07,.07,position.x), hw=1.-smoothstep(.84,.99,position.y), kw=1.-smoothstep(.43,.53,position.y);
+   vec3 hl=vec3(.09,.9,0.), hr=vec3(-.09,.9,0.), kl=vec3(.09,.48,0.), kr=vec3(-.09,.48,0.);
+   vec3 pl=rotX(position-kl,knL*kw)+kl; pl=rotX(pl-hl,thL*hw)+hl;
+   vec3 pr=rotX(position-kr,knR*kw)+kr; pr=rotX(pr-hr,thR*hw)+hr;
+   vec3 d=mix(pr,pl,side)-position;
    d.x+=sin(ph)*am*.02*c;
    vec2 wo=(transpose(mat3(instanceMatrix))*vec3(uWind.x,0.,uWind.y)).xz; float wl=length(uWind);
    float fl=sin(uTime*(2.1+hr2)+position.y*7.+position.x*9.)*.6+sin(uTime*5.3+position.y*13.+seed)*.4;
@@ -4656,7 +4660,7 @@ function upgradeMaterial(mat){ mat.map=atlas(); mat.roughness=.72; const prev=ma
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.32,uWet*.75);')
       .replace('#include <map_fragment>','float pTint=1.0;\n#ifdef USE_MAP\n vec4 ptx=texture2D(map,vMapUv); diffuseColor.rgb*=ptx.rgb; pTint=step(.75,ptx.a);\n#endif')
       .replace('#include <color_fragment>','#if defined( USE_COLOR )\n diffuseColor.rgb*=mix(vec3(1.0),vColor.rgb,pTint);\n#endif\n diffuseColor.rgb*=1.-.32*uWet*pTint;'); };
-  mat.customProgramCacheKey=()=>'people3'; mat.needsUpdate=true; }
+  mat.customProgramCacheKey=()=>'people4'; mat.needsUpdate=true; }
 const KNOWN=new Set(['pants','office','sergeant','snatcher','lungi','puller','player','vendor','panjabi','elder','salwar','sari','burqa','rider','student','worker']);
 function lineup(x,z,h,kinds){ const out=[]; kinds=kinds||['pants','salwar','puller','sergeant','vendor','office','student','worker','sari','burqa','panjabi','elder'];
   kinds.forEach((k,i)=>{ const im=makeCrowdMesh(build(k,k==='pants'?{look:0}:k==='panjabi'?{beard:true,scarf:true,tupi:'#8d8a80'}:{}),1); const t=new T.Color(k==='pants'?'#3f6ea3':k==='salwar'?'#8fd3cf':k==='office'?'#cfe3f7':k==='burqa'?'#1d2a3a':k==='sari'?'#7b1f2a':k==='worker'?'#4f6f8f':k==='student'?'#7a4cb0':k==='panjabi'?'#6b7a4a':'#e8e0cc');
@@ -5154,6 +5158,11 @@ async function getTile(tx,tz){   // a slow or dropped phone connection must not 
   return JSON.parse(new TextDecoder().decode(b));
 }
 const key=(tx,tz)=>tx+'_'+tz, tOf=v=>Math.floor(v/TILE);
+// ---------- thin solid things cars and the player must not pass through: metro pillars, electric poles, lamp posts, tree trunks, stalls
+const POST=new Map(), pk=(x,z)=>Math.floor(x/16)+'_'+Math.floor(z/16);
+function addPost(x,z,r,own){ const k=pk(x,z); let a=POST.get(k); if(!a) POST.set(k,a=[]); a.push([x,z,r,own]); }
+function dropPosts(own){ for(const [k,a] of POST){ const b=a.filter(p=>p[3]!==own); if(!b.length) POST.delete(k); else if(b.length!==a.length) POST.set(k,b); } }
+function postsNear(x,z,f){ const gx=Math.floor(x/16), gz=Math.floor(z/16); for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++){ const L=POST.get((gx+a)+'_'+(gz+b)); if(L) for(const p of L) f(p); } }
 function hash(a,b){ let h=Math.imul(a|0,374761393)^Math.imul(b|0,668265263); h=Math.imul(h^(h>>>13),1274126177); return ((h^(h>>>16))>>>0)/4294967296; }
 // ---------- materials (the game's own painted facades, so real buildings look like the rest of the game)
 let ROOF, RAIL, MARK;
@@ -5286,7 +5295,7 @@ function buildBase(t){
   const LG=Geo(), VG=Geo();
   lines(J.rl,ox,oz,(r,xs,zs)=>{ const elev=J.rl.k[r]===1&&(J.rl.f[r]&2); if(elev){ ribbon(VG,xs,zs,8.6,11.2,[205,200,190],false); ribbon(VG,xs,zs,6.5,11.35,[95,92,88],false);
       ribbon(VG,xs,zs,8.6,10.45,[150,146,140],false,true); for(const sd of [4.3,-4.3]) strip(VG,xs,zs,sd,10.45,12.3,[214,209,199]);
-      for(let j=1;j<xs.length;j++){ const L=Math.hypot(xs[j]-xs[j-1],zs[j]-zs[j-1]); for(let s=0;s<L;s+=32){ const f=s/L, x=xs[j-1]+(xs[j]-xs[j-1])*f, z=zs[j-1]+(zs[j]-zs[j-1])*f; pillar(VG,x,z,11.1); } } }
+      for(let j=1;j<xs.length;j++){ const L=Math.hypot(xs[j]-xs[j-1],zs[j]-zs[j-1]); for(let s=0;s<L;s+=32){ const f=s/L, x=xs[j-1]+(xs[j]-xs[j-1])*f, z=zs[j-1]+(zs[j]-zs[j-1])*f; pillar(VG,x,z,11.1); addPost(x,z,.9,t); } } }
     else { ribbon(LG,xs,zs,3.4,.05,[110,100,88],false); ribbon(LG,xs,zs,1.6,.07,[60,56,52],false); } });
   for(const G of [LG,VG]){ const g=finishGeo(G,true); if(g){ const m=new T.Mesh(g,RAIL); m.castShadow=G===VG; m.receiveShadow=true; grp.add(m); } }
   scene.add(grp); t.base=grp;
@@ -5331,7 +5340,7 @@ async function loadTile(tx,tz){
   raster(t); buildBase(t); RM.mini.set(k,miniImg(t)); indexRoads(t); t.state='ok';
   }catch(e){ t.state='fail'; t.retry=performance.now()+4000; RM.err='build: '+String(e.message||e); console.error('tile build',k,e); }
 }
-function dropTile(k){ const t=RM.tiles.get(k); if(!t) return; for(const bi in t.meshes) disposeGrp(t.meshes[bi]); if(t.base) disposeGrp(t.base); RM.tiles.delete(k); RM.mini.delete(k);
+function dropTile(k){ const t=RM.tiles.get(k); if(!t) return; for(const bi in t.meshes) disposeGrp(t.meshes[bi]); if(t.base) disposeGrp(t.base); RM.tiles.delete(k); RM.mini.delete(k); dropPosts(t);
   RM.pieces=RM.pieces.filter(p=>p.t!==t); rebuildEnds(); }
 function disposeGrp(g){ if(!g) return; scene.remove(g); g.traverse(o=>{ if(o.geometry) o.geometry.dispose(); }); }
 let streaming=false;
@@ -5604,6 +5613,9 @@ async function boot(){
   if(DECKS) DECKS.length=0; await loadDecks(); await SPOTS.load();
   // the real map replaces the grid city's collision, ground and names
   walkable=(x,z)=>cellVal(x,z)===0; onRoad=()=>true; roadAt=()=>true;
+  { const rc0=resolveContacts; resolveContacts=(obj,spec,h,self)=>{ let hit=rc0(obj,spec,h,self);
+      for(const c of circles(obj.x,obj.z,h,spec)) postsNear(c[0],c[1],p=>{ const dx=c[0]-p[0], dz=c[1]-p[1], d=Math.hypot(dx,dz)||.001, m=c[2]+p[2]; if(d<m){ obj.x+=dx/d*(m-d); obj.z+=dz/d*(m-d); hit=hit||'pillar'; } });
+      return hit; }; }
   zoneAt=(x,z)=>{ const p=nearPlace(x,z); return p?p[0]:'ঢাকা'; }; zoneKindAt=()=>'mirpur';
   drawMini=drawMiniReal; drawBigMap=bigMapReal; objective=objectiveReal;
   continueGame=start; newGame=async()=>start(); playGig=async()=>start();
@@ -5644,7 +5656,7 @@ let R_menuA=0;
 function addSwitch(){ const c=$('contBtn'); if(!c||$('rmSwitch')||!/^https?:$/.test(location.protocol)) return; const b=document.createElement('button'); b.id='rmSwitch'; b.className='btn ghost'; b.style.marginTop='8px';
   b.textContent=RM.on?'📖 ক্লাসিক ঢাকা — গল্পের মিশন আর বস ফাইট':'🗺️ আসল ঢাকায় ফিরে যাও (OpenStreetMap)'; b.onclick=()=>{ try{ persist(); }catch(e){} location.search=RM.on?'?map=classic':''; };
   c.insertAdjacentElement('afterend',b); }
-return {get on(){ return RM.on; },boot,frame,menu,start,addSwitch,RM,MS,GPS,HM,nearRoad:nearestRoadPoint,at,cellVal,tileAt,setDest,busy};
+return {get on(){ return RM.on; },boot,frame,menu,start,addSwitch,RM,MS,GPS,HM,nearRoad:nearestRoadPoint,at,cellVal,tileAt,setDest,busy,addPost,dropPosts,postsNear,POST};
 })();
 
 // ================= ছবির জায়গা (photo spots): each reference photo's scene rebuilt, with the game's own original models,
@@ -5693,7 +5705,7 @@ function mats(){ if(SP.M) return;
 // ---------- geometry helpers (the game's own P/seg/colorize; glow parts get plain RGB colours)
 function col3(g,c){ if(g.index) g=g.toNonIndexed(); const C=new T.Color(c), n=g.attributes.position.count, a=new Float32Array(n*3); for(let i=0;i<n;i++){ a[i*3]=C.r; a[i*3+1]=C.g; a[i*3+2]=C.b; } g.setAttribute('color',new T.BufferAttribute(a,3)); return g; }
 function G3(geo,c,x,y,z,sx,sy,sz,ry=0){ const g=geo.index?geo.toNonIndexed():geo.clone(); g.scale(sx,sy,sz); if(ry) g.rotateY(ry); g.translate(x,y,z); return col3(g,c); }
-function Bk(){ return {props:[],glow:[],pool:[],decals:[],signs:[],arch:[],flags:[],wires:[],halo:[],figs:[]}; }
+function Bk(){ return {props:[],glow:[],pool:[],decals:[],signs:[],arch:[],flags:[],wires:[],halo:[],figs:[],posts:[]}; }
 function finishB(B,s){ const grp=new T.Group(), add=(list,mat,shadow)=>{ if(!list.length) return; const m=new T.Mesh(finish(list),mat); if(shadow){ m.castShadow=true; m.receiveShadow=true; } grp.add(m); };
   add(B.props,paintMat,true); add(B.decals,shopMat); add(B.signs,signMat); add(B.arch,SP.M.arch,true); add(B.glow,SP.M.glow); add(B.pool,SP.M.pool); s.poolMesh=grp.children.find(m=>m.material===SP.M.pool)||null;
   if(B.flags.length){ const g=new T.BufferGeometry(); const P=[],C=[]; for(const f of B.flags){ P.push(...f.p); for(let k=0;k<3;k++) C.push(f.c.r,f.c.g,f.c.b); }
@@ -5720,7 +5732,7 @@ const SHOP_PICK=['tea','grocery','fruit','clothes','phone','pharmacy','sweets','
 const AWN=['#1e5aa8','#2e7d32','#c62828','#f9a825','#00838f','#6a1b9a','#e65100'];
 // ---------- scene kits
 function cart(B,x,z,ry){ const c=Math.cos(ry), sn=Math.sin(ry), L=(u,v,y)=>[x+sn*u+c*v,y,z+c*u-sn*v];
-  const q=L(0,0,0); B.props.push(P(BOX,'#8d6e4f',q[0],.8,q[2],1.7,.07,1.0,0,ry,0,.8)); B.props.push(P(BOX,'#6d4c33',q[0],.88,q[2],1.74,.1,1.04,0,ry,0,.8));
+  const q=L(0,0,0); for(const u of [-.5,.5]){ const c=L(u,0,0); B.posts.push([c[0],c[2],.55]); } B.props.push(P(BOX,'#8d6e4f',q[0],.8,q[2],1.7,.07,1.0,0,ry,0,.8)); B.props.push(P(BOX,'#6d4c33',q[0],.88,q[2],1.74,.1,1.04,0,ry,0,.8));
   for(const u of [-.75,.75]) for(const v of [-.45,.45]){ const w=L(u,v,0); B.props.push(seg([w[0],.1,w[2]],[w[0],.78,w[2]],.025,'#5b4636')); }
   for(const v of [-.55,.55]){ const w=L(.1,v,0); B.props.push(P(CYL,'#2b2b2b',w[0],.26,w[2],.26,.05,.26,Math.PI/2,ry,0,.6)); B.props.push(P(CYL,'#9e9e9e',w[0],.26,w[2],.06,.07,.06,Math.PI/2,ry,0,.4)); }
   for(const e of [-1,1]){ const a=L(-.85,e*.42,0), b=L(-1.5,e*.42,0); B.props.push(seg([a[0],.88,a[2]],[b[0],.92,b[2]],.02,'#6d4c33')); }
@@ -5741,7 +5753,7 @@ const KIT={
  wires(B,s,o,A){ const dense=!!o.dense, nC=dense?7:4;
   for(const line of roadSamples(A.x,A.z,o.r||100,dense?15:21,o.k||[2,8])){ let prev=null; const sd=(line[0].r.id&1)?1:-1;
     for(const p of line){ const lx=Math.cos(p.h)*sd, lz=-Math.sin(p.h)*sd; let off=p.w/2+.7; if(!walkable(p.x+lx*off,p.z+lz*off)) off=p.w/2+.2;
-      const x=p.x+lx*off, z=p.z+lz*off; B.props.push(P(CYL,'#8e8a82',x,4.4,z,.13,8.8,.13)); B.props.push(P(BOX,'#5d5a55',x,7.9,z,1.7,.1,.1,0,p.h+Math.PI/2,0));
+      const x=p.x+lx*off, z=p.z+lz*off; B.props.push(P(CYL,'#8e8a82',x,4.4,z,.13,8.8,.13)); B.posts.push([x,z,.24]); B.props.push(P(BOX,'#5d5a55',x,7.9,z,1.7,.1,.1,0,p.h+Math.PI/2,0));
       if(dense){ B.props.push(P(TOR,'#161616',x,6.6,z,.55,.55,.9,Math.PI/2,0,0)); B.props.push(P(BOX,'#3b3b38',x+lx*.2,5.2,z+lz*.2,.35,.5,.25,0,p.h,0)); }
       if(prev) for(let c=0;c<nC;c++){ const y0=6.1+Math.random()*2.2, sag=.4+Math.random()*1.3, o1=(Math.random()-.5)*.8, o2=(Math.random()-.5)*.8; let q=[prev[0]+o1,y0,prev[1]];
         for(let t=1;t<=6;t++){ const u=t/6, nx2=prev[0]+(x-prev[0])*u+(o1+(o2-o1)*u)*.3, nz2=prev[1]+(z-prev[1])*u, ny=y0-Math.sin(u*Math.PI)*sag; B.wires.push(...q,nx2,ny,nz2); q=[nx2,ny,nz2]; } }
@@ -5758,14 +5770,14 @@ const KIT={
  lamps(B,s,o,A){ const col=o.col||'#ffb347'; let n=0, i=0; const cap=IS_TOUCH?34:64;
   for(const line of roadSamples(A.x,A.z,o.r||180,o.step||30,[0,6])) for(const p of line){ if(n>=cap) return; const sd=(i++%2)?1:-1, lx=Math.cos(p.h)*sd, lz=-Math.sin(p.h)*sd;
     let off=p.w/2+.5; if(!walkable(p.x+lx*off,p.z+lz*off)) continue; const x=p.x+lx*off, z=p.z+lz*off, hx=x-lx*1.7, hz=z-lz*1.7; n++;
-    B.props.push(P(CYL,'#5f6366',x,4,z,.09,8,.09,0,0,0,.4)); B.props.push(seg([x,7.9,z],[hx,8,hz],.05,'#5f6366'));
+    B.props.push(P(CYL,'#5f6366',x,4,z,.09,8,.09,0,0,0,.4)); B.posts.push([x,z,.18]); B.props.push(seg([x,7.9,z],[hx,8,hz],.05,'#5f6366'));
     B.glow.push(G3(BOX,col,hx,7.88,hz,.6,.13,.3,p.h)); B.halo.push([hx,7.75,hz,col]); B.pool.push(G3(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),col,hx,.07,hz,10,1,10)); } },
  lakeLights(B,s,o,A){ const cols=o.cols||['#ffffff'], r=o.r||260, used=new Set(); let n=0, ci=0; const cap=IS_TOUCH?50:100;
   for(let gx=-r;gx<=r;gx+=8) for(let gz=-r;gz<=r;gz+=8){ if(n>=cap||gx*gx+gz*gz>r*r) continue; const x=s.x+gx, z=s.z+gz; if(RMAP.cellVal(x,z)!==0) continue;
     let wd=null; for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) if(RMAP.cellVal(x+dx*5,z+dz*5)===2){ wd=[dx,dz]; break; } if(!wd) continue;
     const key=Math.floor(x/15)+'|'+Math.floor(z/15); if(used.has(key)) continue; used.add(key); n++;
     const c=cols[ci++%cols.length], lx=x+wd[0]*1.5, lz=z+wd[1]*1.5;
-    B.props.push(P(CYL,'#2d2f33',lx,1.9,lz,.06,3.8,.06,0,0,0,.4)); B.glow.push(G3(SPH_S,c,lx,3.9,lz,.45,.45,.45)); B.halo.push([lx,3.9,lz,c]);
+    B.props.push(P(CYL,'#2d2f33',lx,1.9,lz,.06,3.8,.06,0,0,0,.4)); B.posts.push([lx,lz,.12]); B.glow.push(G3(SPH_S,c,lx,3.9,lz,.45,.45,.45)); B.halo.push([lx,3.9,lz,c]);
     B.pool.push(G3(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),c,lx,.08,lz,6,1,6)); s.streaks.push({x:lx+wd[0]*2,z:lz+wd[1]*2,c,len:22,w:.9}); } },
  arches(B,s,o){ for(const b of o.b){ const P2=b.p, L=[0]; for(let j=1;j<P2.length;j++) L.push(L[j-1]+Math.hypot(P2[j][0]-P2[j-1][0],P2[j][1]-P2[j-1][1])); const Lt=L[L.length-1], n=b.n||3;
     const along=sv=>{ let j=1; while(j<L.length-1&&L[j]<sv) j++; const f=(sv-L[j-1])/Math.max(.01,L[j]-L[j-1]), A=P2[j-1], Bq=P2[j]; const dx=Bq[0]-A[0], dz=Bq[1]-A[1], l=Math.hypot(dx,dz)||1;
@@ -5792,7 +5804,7 @@ const KIT={
   if(!walkable(...tryAt(0,1).slice(0,2))) side=-1;
   for(let i=0;i<n;i++){ const [x,z,lx,lz,fx,fz]=tryAt(i,side); if(!walkable(x,z)) continue; const ry=Math.atan2(fx,fz);
     B.props.push(P(BOX,'#7a5230',x,.8,z,2.2,.08,1,0,ry+Math.PI/2,0)); for(const e of [-1,1]) for(const q of [-1,1]) B.props.push(P(BOX,'#4e3420',x+fx*e*1+lx*q*.42,.4,z+fz*e*1+lz*q*.42,.06,.8,.06));
-    for(const e of [-1,1]) B.props.push(seg([x+fx*e*1.05+lx*.5,0,z+fz*e*1.05+lz*.5],[x+fx*e*1.05+lx*.5,2.45,z+fz*e*1.05+lz*.5],.045,'#b89a62'));
+    for(const e of [-1,1]) B.posts.push([x+fx*e*1.05+lx*.5,z+fz*e*1.05+lz*.5,.1]); for(const e of [-1,1]) B.props.push(seg([x+fx*e*1.05+lx*.5,0,z+fz*e*1.05+lz*.5],[x+fx*e*1.05+lx*.5,2.45,z+fz*e*1.05+lz*.5],.045,'#b89a62'));
     B.props.push(seg([x-fx*1.1+lx*.5,2.35,z-fz*1.1+lz*.5],[x+fx*1.1+lx*.5,2.35,z+fz*1.1+lz*.5],.04,'#b89a62'));
     for(let k=0;k<9;k++){ const u=-1+k/4, cx=x+fx*u+lx*.5, cz=z+fz*u+lz*.5, tp=Math.random(), c1=tp<.75?'#ff8a12':tp<.9?'#ffc61a':'#d7263d', c2=tp<.75?'#ffb020':c1;
       for(let b=0;b<10;b++) B.props.push(P(SPH_S,b%2?c1:c2,cx,2.22-b*.135,cz,.075,.075,.075,0,0,0,.1)); }
@@ -5804,14 +5816,14 @@ const KIT={
     const ry=Math.atan2(fx,fz), face=Math.atan2(-lx,-lz), vx=x+lx*1.05, vz=z+lz*1.05;
     if(walkable(vx,vz)) B.figs.push({kind:Math.random()<.55?'vendor':pick(['lungi','pants']),x:vx,z:vz,h:face+(Math.random()-.5)*.6,tint:pick(['#f2efe6','#d9d2bf','#c9d6e3','#e8e0cc','#b0bec5'])});
     if(Math.random()<.4){ cart(B,x-lx*.5,z-lz*.5,ry); continue; }
-    if(Math.random()<.6){ B.props.push(P(BOX,pick(['#1d5fb8','#2a7fc9','#15808a','#1b4f9c']),x,2.55,z,3.2,.04,2.4,0,ry,0,.5)); for(const e of [-1,1]) for(const q of [-1,1]) B.props.push(seg([x+fx*e*1.5+lx*q*1.1,0,z+fz*e*1.5+lz*q*1.1],[x+fx*e*1.5+lx*q*1.1,2.55,z+fz*e*1.5+lz*q*1.1],.035,'#8a7a5a')); }
-    else { B.props.push(seg([x,0,z],[x,2.3,z],.04,'#333')); B.props.push(P(CONE8,pick(['#e53935','#1e88e5','#fdd835','#43a047','#8e24aa','#ff7043']),x,2.45,z,1.35,.55,1.35,0,0,0,.3)); }
+    if(Math.random()<.6){ B.props.push(P(BOX,pick(['#1d5fb8','#2a7fc9','#15808a','#1b4f9c']),x,2.55,z,3.2,.04,2.4,0,ry,0,.5)); for(const e of [-1,1]) for(const q of [-1,1]) B.posts.push([x+fx*e*1.5+lx*q*1.1,z+fz*e*1.5+lz*q*1.1,.1]); for(const e of [-1,1]) for(const q of [-1,1]) B.props.push(seg([x+fx*e*1.5+lx*q*1.1,0,z+fz*e*1.5+lz*q*1.1],[x+fx*e*1.5+lx*q*1.1,2.55,z+fz*e*1.5+lz*q*1.1],.035,'#8a7a5a')); }
+    else { B.props.push(seg([x,0,z],[x,2.3,z],.04,'#333')); B.posts.push([x,z,.1]); B.props.push(P(CONE8,pick(['#e53935','#1e88e5','#fdd835','#43a047','#8e24aa','#ff7043']),x,2.45,z,1.35,.55,1.35,0,0,0,.3)); }
     B.props.push(P(BOX,pick(['#c62828','#2e7d32','#f5f5f5']),x,.05,z,1.6,.02,1.2,0,ry,0)); for(let q=0;q<6;q++) B.props.push(P(BOX,pick(['#e53935','#fdd835','#43a047','#1e88e5','#ffffff','#6d4c41']),x+(Math.random()-.5)*1.2,.15,z+(Math.random()-.5)*1.2,.25,.12,.2)); } },
  avenue(B,s,o,A){ const step=o.dense?9:12.5; let n=0; const cap=IS_TOUCH?70:140;
   for(const line of roadSamples(A.x,A.z,o.r||160,step,[0,6])) for(const p of line) for(const sd of [1,-1]){ if(n>=cap) continue; const lx=Math.cos(p.h)*sd, lz=-Math.sin(p.h)*sd, off=p.w/2+1.9, x=p.x+lx*off, z=p.z+lz*off;
     if(o.kerb) for(let k=0;k<Math.round(step);k++){ const u=(k-step/2), fx=Math.sin(p.h), fz=Math.cos(p.h), kx=p.x+lx*(p.w/2+.15)+fx*u, kz=p.z+lz*(p.w/2+.15)+fz*u; B.props.push(P(BOX,k%2?'#f2f2ee':'#1d1d1d',kx,.13,kz,.28,.26,.98,0,p.h,0)); }
     if(!walkable(x,z)||Math.random()<.2) continue; n++; const h=3+Math.random()*1.5, s2=.9+Math.random()*.6;
-    B.props.push(P(CYL,'#5b4636',x,h/2,z,.2*s2,h,.2*s2)); for(let c=0;c<3;c++) B.props.push(P(SPH_S,pick(['#3d6e2e','#46783a','#35612a']),x+(Math.random()-.5)*2.2,h+1.2+Math.random()*1.6,z+(Math.random()-.5)*2.2,2.2*s2,1.7*s2,2.2*s2)); } },
+    B.props.push(P(CYL,'#5b4636',x,h/2,z,.2*s2,h,.2*s2)); B.posts.push([x,z,.24*s2]); for(let c=0;c<3;c++) B.props.push(P(SPH_S,pick(['#3d6e2e','#46783a','#35612a']),x+(Math.random()-.5)*2.2,h+1.2+Math.random()*1.6,z+(Math.random()-.5)*2.2,2.2*s2,1.7*s2,2.2*s2)); } },
  rickrow(B,s,o,A){ const n=Math.round((o.n||8)*(IS_TOUCH?.6:1)), fx=Math.sin(A.h), fz=Math.cos(A.h);
   for(const sd of [1,-1]){ const lx=Math.cos(A.h)*sd, lz=-Math.sin(A.h)*sd, off=A.w/2-.9; if(!walkable(A.x+lx*(off+2.5),A.z+lz*(off+2.5))&&sd===1) continue;
     for(let i=0;i<n;i++){ const f=8+i*1.25, x=A.x+fx*f+lx*off, z=A.z+fz*f+lz*off, hv=A.h+sd*.55+Math.PI*(sd<0?1:0); const v=makeVehicle('rickshaw',x,z,hv,randInt(0,11),false); Object.assign(v,{fixed:true,spd:0}); s.veh.push(v);
@@ -5821,7 +5833,7 @@ const KIT={
  police(B,s,o,A){ const fx=Math.sin(A.h), fz=Math.cos(A.h);
   for(const sd of (IS_TOUCH?[1]:[1,-1])){ const lx=Math.cos(A.h)*sd, lz=-Math.sin(A.h)*sd, off=Math.max(A.w*.5-.8,A.w*.33+1.9), f=sd>0?9:16, x=A.x+fx*f+lx*off, z=A.z+fz*f+lz*off;
     const dx=-fx*.75-lx*.65, dz=-fz*.75-lz*.65;
-    B.props.push(P(CYL,'#f2f2ee',x,.13,z,.5,.26,.5)); B.props.push(P(CYL,'#d32f2f',x,.2,z,.51,.06,.51));                                   // the little round stand
+    B.props.push(P(CYL,'#f2f2ee',x,.13,z,.5,.26,.5)); B.posts.push([x,z,.55]); B.props.push(P(CYL,'#d32f2f',x,.2,z,.51,.06,.51));                                   // the little round stand
     B.props.push(seg([x-dx*.5,.26,z-dz*.5],[x-dx*.5,2.5,z-dz*.5],.03,'#444')); B.props.push(P(CONE8,sd>0?'#1565c0':'#d32f2f',x-dx*.5,2.62,z-dz*.5,1.25,.42,1.25,0,0,0,.35));
     B.figs.push({kind:'sergeant',key:'wave',x,y:.26,z,h:Math.atan2(dx,dz),wave:true,tint:'#a9c8e8',o:{low:'#1f2c46'}}); } },
  jam(B,s,o,A){ const types=o.types||['bus','car','cng'], L=o.L||80, cap=Math.round((o.n||16)*(IS_TOUCH?.55:1)), LEN={bus:12.5,dbus:12.5,minibus:9.5,truck:10,car:6,microbus:6.5,cng:4.6,rickshaw:3.6,bike:3,leguna:6}, me=pp(), cp=camOf(s).p;
@@ -5837,7 +5849,8 @@ const KIT={
 function build(s){ const A=anchorOf(s)||{x:s.x,z:s.z,h:0,w:7,r:null,s:0}; const B=Bk(); s.streaks=[]; s.veh=[]; s.zones=[];
   for(const [k,o] of s.kits){ try{ if(KIT[k]&&(A.r||!['jam','rickrow'].includes(k))) KIT[k](B,s,o||{},A); }catch(e){ console.warn('spot kit',s.id,k,e); } }
   if(A.r&&s.kits.some(k=>k[0]==='jam')) try{ KIT.police(B,s,{},A); }catch(e){ console.warn('spot police',s.id,e); }
-  s.g=finishB(B,s); figBuild(s,B); }
+  s.g=finishB(B,s); figBuild(s,B);
+  for(const p of B.posts) RMAP.addPost(p[0],p[1],p[2],s); for(const f of B.figs) if(!f.seat) RMAP.addPost(f.x,f.z,.3,s); }
 // street people who stay put: traffic police waving at the jam, vendors behind stalls and carts, pullers resting on their rickshaws
 function figBuild(s,B){ s.figs=[]; const by={}; for(const f of B.figs){ const k=f.kind+(f.key||''); (by[k]=by[k]||[]).push(f); }
   for(const key in by){ const L=by[key], f0=L[0], im=makeCrowdMesh(animatedPersonGeo(f0.kind,{...(f0.o||{}),mustache:Math.random()<.5,beard:f0.kind==='puller'&&Math.random()<.5}),L.length), A=im.geometry.attributes;
@@ -5848,6 +5861,7 @@ function figTick(s,t){ for(const F of s.figs){ if(!F.wave) continue; const A=F.i
   F.L.forEach((f,i)=>{ const c=(t*.5+i*.37)%4; A.setZ(i,c<2.6?.55+.4*Math.sin(t*3.1+i)*Math.min(1,c):0); }); A.needsUpdate=true; } }
 function dispose(s){ if(s.g){ scene.remove(s.g); s.g.traverse(o=>{ if(o.geometry) o.geometry.dispose(); }); s.g=null; s.streakMesh=null; }
   if(s.figs){ for(const F of s.figs){ scene.remove(F.im); F.im.geometry.dispose(); F.im.dispose&&F.im.dispose(); } s.figs=[]; }
+  RMAP.dropPosts(s);
   for(const v of s.veh){ if(v===player.inVeh) continue; removeVehicle(v); const i=SP.jam.indexOf(v); if(i>=0) SP.jam.splice(i,1); } s.veh=[]; s.zones=[]; s.anchor=null; }
 // ---------- night: after ~19:00 the sky goes dark, lamps and lake lights come on (the game clock keeps running on the real map)
 const NT=new T.Color(0x070b18), NB=new T.Color(0x2a2232), NH=new T.Color(0x56628f);

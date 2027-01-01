@@ -279,8 +279,12 @@ const MOTION=`
    vec3 q=animP-vec3(0.,1.49,0.); q=rotX(q,nod); float cl=cos(look), sl=sin(look); q.xz=vec2(q.x*cl-q.z*sl,q.x*sl+q.z*cl); animP=q+vec3(0.,1.49,0.);
    animN=rotX(animN,nod); animN.xz=vec2(animN.x*cl-animN.z*sl,animN.x*sl+animN.z*cl); }
   else if(aW.y>0.){ // cloth: the hem follows the legs, sways with the stride, and flutters in the wind
-   float c=aW.y, side=smoothstep(-.1,.1,position.x), legA=mix(thR,thL,side), depth=max(0.,.97-position.y);
-   vec3 d=vec3(0.,0.,-sin(legA)*depth*(.55+.4*c));
+   // skinned to the legs like the legs themselves (knee, then hip), blended left/right, so legs never poke through lungi, sari or tunic — walking or sitting
+   float c=aW.y, side=smoothstep(-.07,.07,position.x), hw=1.-smoothstep(.84,.99,position.y), kw=1.-smoothstep(.43,.53,position.y);
+   vec3 hl=vec3(.09,.9,0.), hr=vec3(-.09,.9,0.), kl=vec3(.09,.48,0.), kr=vec3(-.09,.48,0.);
+   vec3 pl=rotX(position-kl,knL*kw)+kl; pl=rotX(pl-hl,thL*hw)+hl;
+   vec3 pr=rotX(position-kr,knR*kw)+kr; pr=rotX(pr-hr,thR*hw)+hr;
+   vec3 d=mix(pr,pl,side)-position;
    d.x+=sin(ph)*am*.02*c;
    vec2 wo=(transpose(mat3(instanceMatrix))*vec3(uWind.x,0.,uWind.y)).xz; float wl=length(uWind);
    float fl=sin(uTime*(2.1+hr2)+position.y*7.+position.x*9.)*.6+sin(uTime*5.3+position.y*13.+seed)*.4;
@@ -303,7 +307,7 @@ function upgradeMaterial(mat){ mat.map=atlas(); mat.roughness=.72; const prev=ma
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.32,uWet*.75);')
       .replace('#include <map_fragment>','float pTint=1.0;\n#ifdef USE_MAP\n vec4 ptx=texture2D(map,vMapUv); diffuseColor.rgb*=ptx.rgb; pTint=step(.75,ptx.a);\n#endif')
       .replace('#include <color_fragment>','#if defined( USE_COLOR )\n diffuseColor.rgb*=mix(vec3(1.0),vColor.rgb,pTint);\n#endif\n diffuseColor.rgb*=1.-.32*uWet*pTint;'); };
-  mat.customProgramCacheKey=()=>'people3'; mat.needsUpdate=true; }
+  mat.customProgramCacheKey=()=>'people4'; mat.needsUpdate=true; }
 const KNOWN=new Set(['pants','office','sergeant','snatcher','lungi','puller','player','vendor','panjabi','elder','salwar','sari','burqa','rider','student','worker']);
 function lineup(x,z,h,kinds){ const out=[]; kinds=kinds||['pants','salwar','puller','sergeant','vendor','office','student','worker','sari','burqa','panjabi','elder'];
   kinds.forEach((k,i)=>{ const im=makeCrowdMesh(build(k,k==='pants'?{look:0}:k==='panjabi'?{beard:true,scarf:true,tupi:'#8d8a80'}:{}),1); const t=new T.Color(k==='pants'?'#3f6ea3':k==='salwar'?'#8fd3cf':k==='office'?'#cfe3f7':k==='burqa'?'#1d2a3a':k==='sari'?'#7b1f2a':k==='worker'?'#4f6f8f':k==='student'?'#7a4cb0':k==='panjabi'?'#6b7a4a':'#e8e0cc');
