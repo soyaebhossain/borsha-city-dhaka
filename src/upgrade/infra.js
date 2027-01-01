@@ -198,13 +198,19 @@ function deckStep(v,dt,fx,fz){
   const nx=v.x+fx*v.spd*dt, nz=v.z+fz*v.spd*dt;
   if(!v.deck){ if(Math.abs(v.spd)<1||v.air) return false;
     const mvx=fx*Math.sign(v.spd), mvz=fz*Math.sign(v.spd);
-    for(const D of DECKS){ for(const end of [0,1]){ const q=deckAt(D,end?D.s1:D.s0); if(Math.abs(v.x-q.x)>10||Math.abs(v.z-q.z)>10) continue;
+    for(const D of DECKS){ for(const end of [0,1]){ const q=deckAt(D,end?D.s1:D.s0); if(Math.abs(v.x-q.x)>10||Math.abs(v.z-q.z)>10||q.y>1.5) continue;
         const al=(v.x-q.x)*q.tx+(v.z-q.z)*q.tz, lat=-(v.x-q.x)*q.tz+(v.z-q.z)*q.tx, dot=mvx*q.tx+mvz*q.tz;
         if(Math.abs(lat)<q.w/2+.3&&(end?(al<.3&&al>-7&&dot<-.55):(al>-.3&&al<7&&dot>.55))){ v.deck=D; v.deckS=end?D.s1+Math.min(0,al):D.s0+Math.max(0,al); v.deckLat=undefined; v.deckI=Math.round(v.deckS/IST);
           toast(`🛣️ ${D.name}${D.kind==='exp'?' — টোল ৳৮০':''}`,2.5); if(D.kind==='exp'&&state.money>=80){ state.money-=80; } return false; } } }
     return false; }
   const D=v.deck, pr=deckProject(D,nx,nz,v.deckI);
-  if(pr.s<D.s0-.5||pr.s>D.s1+.5){ v.deck=null; v.y=0; v.dp=0; v.x=nx; v.z=nz; return true; }
+  if(pr.s<D.s0-.5||pr.s>D.s1+.5){ const endS=pr.s<D.s0?D.s0:D.s1, qe=deckAt(D,endS);
+    if(qe.y>1.5){ const mv=Math.sign(v.spd)||1, hx=fx*mv, hz=fz*mv; let best=null, bs=-1;
+      for(const D2 of DECKS){ if(D2===D) continue; for(const e2 of [0,1]){ const q2=deckAt(D2,e2?D2.s1:D2.s0); if(Math.abs(q2.x-qe.x)>5||Math.abs(q2.z-qe.z)>5||Math.abs(q2.y-qe.y)>2.5) continue;
+          const dd=(e2?-1:1)*(hx*q2.tx+hz*q2.tz); if(dd>.2&&dd>bs){ bs=dd; best=[D2,e2]; } } }
+      if(best){ const [D2,e2]=best; v.deck=D2; v.deckS=e2?D2.s1-.3:D2.s0+.3; v.deckI=Math.round(v.deckS/IST); v.deckLat=undefined; return deckStep(v,dt,fx,fz); }
+      v.spd=0; v.deckS=endS; const q3=deckAt(D,endS); v.x=q3.x; v.z=q3.z; v.y=q3.y; return true; }
+    v.deck=null; v.y=0; v.dp=0; v.x=nx; v.z=nz; return true; }
   const q=deckAt(D,clamp(pr.s,D.s0,D.s1)), half=Math.max(.1,q.w/2-.55-v.hw); let lat=pr.lat, hit=false;
   if(Math.abs(lat)>half){ lat=Math.sign(lat)*half; hit=true; }
   if(D.kind!=='ovp'&&q.y>3&&v.deckLat!==undefined&&Math.sign(lat)!==Math.sign(v.deckLat)&&Math.abs(v.deckLat)>.05){ lat=Math.sign(v.deckLat)*(.45+v.hw); hit=true; }

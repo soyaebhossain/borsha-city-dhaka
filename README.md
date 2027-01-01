@@ -10,7 +10,12 @@
 লিংকে ক্লিক করলেই মোবাইল বা পিসির ব্রাউজারে চালু হয়, ডাউনলোড বা লগইন লাগে না। `main` ব্রাঞ্চে push করলে Vercel নিজে থেকেই সাইট আপডেট করে।
 
 ### 🗺️ আসল ঢাকা (বেটা): **https://borsha-city-dhaka.vercel.app/?map=real**
-OpenStreetMap-এর আসল রাস্তা, ১৫ লাখের বেশি বিল্ডিং (আসল আকার আর তলা), নদী-লেক-পার্ক আর রেললাইন দিয়ে পুরো বৃহত্তর ঢাকা (সাভার থেকে নরসিংদী, গাজীপুর থেকে মুন্সিগঞ্জ)। ১ কিমি টাইলে ভাগ করা, তাই মোবাইলেও চলে — শুধু আশেপাশের অংশ লোড হয়। এখন ফ্রি রোম; মিশন আসছে পরের আপডেটে। হোম স্ক্রিনের বাটন দিয়ে ক্লাসিক আর আসল ম্যাপের মধ্যে বদলানো যায়।
+OpenStreetMap-এর আসল রাস্তা, ১৫ লাখের বেশি বিল্ডিং (আসল আকার আর তলা), নদী-লেক-পার্ক আর রেললাইন দিয়ে পুরো বৃহত্তর ঢাকা (সাভার থেকে নরসিংদী, গাজীপুর থেকে মুন্সিগঞ্জ)। ১ কিমি টাইলে ভাগ করা, তাই মোবাইলেও চলে — শুধু আশেপাশের অংশ লোড হয়। হোম স্ক্রিনের বাটন দিয়ে ক্লাসিক আর আসল ম্যাপের মধ্যে বদলানো যায়।
+
+- **উড়ালসড়ক:** OSM-এর ১,০৩২টা ফ্লাইওভার/ওভারপাস/এক্সপ্রেসওয়ে অংশ (প্রায় ১৭৮ কিমি) — র‍্যাম্প দিয়ে গাড়ি নিয়ে ওঠা যায়, পিলারসহ
+- **GPS:** বড় ম্যাপে (`M`) যেকোনো জায়গায় ট্যাপ করলে আসল রাস্তা ধরে বেগুনি রুট; রাস্তা ভুল করলে নিজে থেকে নতুন রুট
+- **মিশন:** কারওয়ান বাজার, সংসদ ভবন, হাতিরঝিল, শাপলা চত্বর, বৃষ্টিতে পুরান ঢাকা (আহসান মঞ্জিল), গুলশান-১
+- **পথচারী** ফুটপাত ধরে হাঁটে; বৃষ্টিতে রাস্তায় **খোলা ম্যানহোল**; আসল এলাকার নাম HUD-এ
 
 - **অনলাইন (বিকল্প):** https://claude.ai/artifact/KU2QG4GQVf5466rt6BeGjC
 - **অফলাইন:** `dist/borsha-city-dhaka.html` নামিয়ে ব্রাউজারে খোলো (ইন্টারনেট লাগে না)
@@ -40,11 +45,11 @@ OpenStreetMap-এর আসল রাস্তা, ১৫ লাখের বে
 | `game/` | খেলার ওয়েব ভার্সন (index.html + three.js + ফন্ট) — এটাই অনলাইনে চলে |
 | `src/base/` | মূল ইঞ্জিন (v7) |
 | `src/upgrade/` | আপগ্রেড: মেনু/সেভ/সেটিংস (`meta.js`), বস ফাইট (`boss.js`), উড়ালসড়ক ও মেট্রো (`infra.js`), রিয়েল গ্রাফিক্স (`real.js`), আসল ঢাকার ম্যাপ (`realmap.js`), UI, আর `patch.py` যা এগুলো জুড়ে `game/index.html` বানায় |
-| `game/map/` | আসল ঢাকার টাইল (OpenStreetMap থেকে তৈরি, `index.json` + `t/*.json.gz`) |
-| `tools/` | `build_single.py` (অফলাইন এক-ফাইল), `build_apk.sh` (APK), `osm_extract.py` / `osm_places.py` / `osm_tiles.py` (ম্যাপ পাইপলাইন) |
+| `game/map/` | আসল ঢাকার ম্যাপ (OpenStreetMap থেকে তৈরি): টাইল `index.json` + `t/*.json.gz`, উড়ালসড়ক `decks.json`, GPS রাস্তার গ্রাফ `gps.json.gz`, বড় ম্যাপ `overview.webp/json` |
+| `tools/` | `build_single.py` (অফলাইন এক-ফাইল), `build_apk.sh` (APK), `osm_extract.py` / `osm_places.py` / `osm_tiles.py` / `osm_decks.py` / `osm_overview.py` (ম্যাপ পাইপলাইন) |
 | `android/` | WebView অ্যাপ: বাংলা TTS, ব্যাক বাটন, ব্যাকআপ সেভ |
 | `dist/` | তৈরি করা ফাইল: অফলাইন HTML ও APK |
-| `tests/` | Playwright QA স্ক্রিপ্ট (মেনু, সেভ, মোবাইল, বস, উড়ালসড়ক) |
+| `tests/` | Playwright QA স্ক্রিপ্ট (মেনু, সেভ, মোবাইল, বস, উড়ালসড়ক, আসল ম্যাপ) |
 
 ## বিল্ড
 ```bash
@@ -61,6 +66,8 @@ pip install osmium shapely mapbox-earcut
 python3 tools/osm_extract.py bangladesh-latest.osm.pbf dhaka.pkl.gz
 python3 tools/osm_places.py  bangladesh-latest.osm.pbf places.json
 python3 tools/osm_tiles.py   dhaka.pkl.gz places.json game/map
+python3 tools/osm_decks.py   dhaka.pkl.gz game/map/decks.json
+python3 tools/osm_overview.py dhaka.pkl.gz game/map
 ```
 অফলাইন এক-ফাইল ভার্সনে আসল ম্যাপ থাকে না (টাইলগুলো অনলাইন থেকে আসে); তখন ক্লাসিক ম্যাপ চলে।
 

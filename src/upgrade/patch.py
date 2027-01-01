@@ -209,7 +209,7 @@ const LD_TIPS=['💡 পানির নিচে ঘূর্ণি, বুদ�
     if(RMAP.on){ if(!await RMAP.boot()){ buildWorld(); setTimeout(()=>toast('⚠️ আসল ঢাকার ম্যাপ লোড হয়নি — ক্লাসিক ম্যাপ চালু হলো',5),1500); } } else buildWorld();
     await step(.62,'ম্যানহোলের ঢাকনা চুরি হচ্ছে… 😅'); if(!RMAP.on){ buildInfra(); buildManholes(); } buildMarkers();
     await step(.7,'তিন নায়ক ঘুম থেকে উঠছে…'); buildPlayer(); HEROES.forEach(H=>{ if(SAVE.outfits[H.id].cur) applyOutfit(H); }); if(!RMAP.on){ buildAircraft(); buildBaseMap(); } buildWeapons(); buildFX();
-    await step(.84,'মানুষ আর গাড়ি রাস্তায় নামছে…'); if(!RMAP.on){ buildPeds(IS_TOUCH?34:60,IS_TOUCH?10:18); for(let i=0;i<(IS_TOUCH?30:55);i++) spawnAI(null,25,280); spawnDeckCars(); }
+    await step(.84,'মানুষ আর গাড়ি রাস্তায় নামছে…'); if(!RMAP.on){ buildPeds(IS_TOUCH?34:60,IS_TOUCH?10:18); for(let i=0;i<(IS_TOUCH?30:55);i++) spawnAI(null,25,280); spawnDeckCars(); } else buildPeds(IS_TOUCH?22:40,0);
     await step(.96,'শেষ ছোঁয়া…'); camYaw=player.h+.5; rainLevel=rainTarget=.45; cloudLevel=cloudTarget=.75;
     syncPeds(); syncPlayer(); updateCamera(0,true); updateSky(.016); renderer.render(scene,camera);
     ldProgress(1,'তৈরি!'); hudLevel(true);
@@ -228,7 +228,7 @@ rep("  else { water.level=i>=2?prevM.water:0; rainLevel=i>=2?prevM.rain:0; cloud
 rep("window.__dbg={get SAVE(){return SAVE},","window.__dbg={get SAVE(){return SAVE},KB,kx,toggleFS,")
 rep('state.time+=dt; state.stepT+=dt; state.clock+=dt*14;','state.time+=dt; if(!bossOn()) state.stepT+=dt; state.clock+=dt*14;')
 rep("window.__dbg={get SAVE(){return SAVE},","window.__dbg={get SAVE(){return SAVE},updatePlayer,keys,DECKS,METRO,INFRA,deckAt,cellAt,roadAt,CODE_NAME,hurtPlayer,blocked,bossMelee,curW,buildTank,buildSultan,buildCommando,BOSS,ARENA,bossStart,bossDamage,bossAbort,arenaBlock,")
-rep("window.__dbg={get SAVE(){return SAVE},","window.__dbg={get SAVE(){return SAVE},weather(r,c,w,clock){ if(r!=null) rainLevel=rainTarget=r; if(c!=null) cloudLevel=cloudTarget=c; if(w!=null) water.level=water.target=w; if(clock!=null) state.clock=clock; },get rainLevel(){return rainLevel},camera,renderer,scene,player,vehicles,")
+rep("window.__dbg={get SAVE(){return SAVE},","window.__dbg={get SAVE(){return SAVE},weather(r,c,w,clock){ if(r!=null) rainLevel=rainTarget=r; if(c!=null) cloudLevel=cloudTarget=c; if(w!=null) water.level=water.target=w; if(clock!=null) state.clock=clock; },get rainLevel(){return rainLevel},camera,renderer,scene,player,vehicles,peds,manholes,RMAP,")
 rep("buildWeapons(); buildFX();","buildWeapons(); buildFX(); realInit();")
 rep('  playTick(dt);\n','  playTick(dt);\n  if(RMAP.on){ RMAP.frame(dt); return; }\n')
 nr=s.count('renderer.render(scene,camera)')
