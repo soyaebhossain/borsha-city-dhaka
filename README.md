@@ -30,7 +30,7 @@ OpenStreetMap-এর আসল রাস্তা, ১৫ লাখের বে
 
 - **অনলাইন (বিকল্প):** https://claude.ai/artifact/KU2QG4GQVf5466rt6BeGjC
 - **অফলাইন:** `dist/borsha-city-dhaka.html` নামিয়ে ব্রাউজারে খোলো (ইন্টারনেট লাগে না)
-- **অ্যান্ড্রয়েড:** `dist/borsha-city-dhaka.apk` (ভার্সন ১২, ~৪৭ MB, Android 7+, আপডেট করা Android System WebView লাগবে) — আসল ঢাকার পুরো ম্যাপ, ছবির জায়গা আর ছবি অ্যাপের ভেতরেই, তাই ইন্টারনেট ছাড়াই চলে; ক্লাসিক গল্পও হোম স্ক্রিনের বাটনে
+- **অ্যান্ড্রয়েড:** `dist/borsha-city-dhaka.apk` (ভার্সন ১৩, ~৪৭ MB, Android 7+, আপডেট করা Android System WebView লাগবে) — আসল ঢাকার পুরো ম্যাপ, ছবির জায়গা আর ছবি অ্যাপের ভেতরেই, তাই ইন্টারনেট ছাড়াই চলে; ক্লাসিক গল্পও হোম স্ক্রিনের বাটনে
 - **লোকাল সার্ভার:** `cd game && python3 -m http.server 8765` → http://localhost:8765
 
 ## যা যা আছে

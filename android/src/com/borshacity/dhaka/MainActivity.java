@@ -124,7 +124,15 @@ public class MainActivity extends Activity {
         Map<String, String> h = new HashMap<String, String>();
         h.put("Cache-Control", "no-cache");
         try {
-            InputStream in = getAssets().open(path.substring(1));
+            InputStream in;
+            try {
+                in = getAssets().open(path.substring(1));
+            } catch (Exception gz) {
+                // aapt unpacks "x.json.gz" assets into "x.json" when it builds the APK: serve that instead (the game reads plain or gzipped JSON)
+                if (!path.endsWith(".gz")) throw gz;
+                in = getAssets().open(path.substring(1, path.length() - 3));
+                mime = "application/json";
+            }
             return new WebResourceResponse(mime, "utf-8", 200, "OK", h, in);
         } catch (Exception e) {
             return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", h, null);

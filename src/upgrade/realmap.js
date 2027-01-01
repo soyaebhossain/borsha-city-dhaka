@@ -486,7 +486,7 @@ window.addEventListener('error',e=>{ if(RM.on) noteErr('js',e.error||e.message);
 window.addEventListener('unhandledrejection',e=>{ if(RM.on) noteErr('async',e.reason); });
 // map status chip: shows while the ground under the player is still loading, or what went wrong (tap to retry)
 let stT=0; function statusTick(dt){ if((stT-=dt)>0) return; stT=.5; let el=$('rmStat'); const px=player.inVeh?player.inVeh.x:player.x, pz=player.inVeh?player.inVeh.z:player.z, t=RM.tiles.get(key(tOf(px),tOf(pz)));
-  const ok=t&&(t.state==='ok'||t.state==='empty'), msg=!RM.ok?('⚠️ ম্যাপ চালু হয়নি: '+(RM.err||'?')):ok?'':t&&t.state==='fail'?'⚠️ এই জায়গার ম্যাপ আসছে না ('+RM.err+') — ইন্টারনেট দেখো, আবার চেষ্টা হচ্ছে · ট্যাপ করো':'🗺️ ম্যাপ লোড হচ্ছে…';
+  const ok=t&&(t.state==='ok'||t.state==='empty'), msg=!RM.ok?('⚠️ ম্যাপ চালু হয়নি: '+(RM.err||'?')):ok?'':t&&t.state==='fail'?(/404/.test(RM.err)?'⚠️ এই জায়গার ম্যাপের ফাইল পাওয়া যায়নি ('+RM.err+') · ট্যাপ করো':'⚠️ এই জায়গার ম্যাপ আসছে না ('+RM.err+') — ইন্টারনেট দেখো, আবার চেষ্টা হচ্ছে · ট্যাপ করো'):'🗺️ ম্যাপ লোড হচ্ছে…';
   if(!msg){ if(el) el.style.display='none'; return; }
   if(!el){ el=document.createElement('div'); el.id='rmStat'; el.style.cssText='position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 8px);transform:translateX(-50%);z-index:60;max-width:86vw;padding:7px 12px;border-radius:12px;background:rgba(20,24,32,.88);color:#ffe9a8;font:600 13px "Hind Siliguri",sans-serif;text-align:center;pointer-events:auto';
     el.onclick=()=>{ for(const [k,q] of RM.tiles) if(q.state==='fail') RM.tiles.delete(k); RM.failN.clear(); stream(true); }; document.body.appendChild(el); }
